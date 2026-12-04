@@ -2,13 +2,15 @@
 
 import json
 import secrets
+from contextlib import closing
+from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, health
+from odoodeck import __version__, health, state, workspace
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
 console = Console()
@@ -38,6 +40,79 @@ def health_cmd(as_json: Annotated[bool, typer.Option("--json", help="Machine-rea
         console.print(table)
     if any(r.status == health.Status.ERROR for r in results):
         raise typer.Exit(1)
+
+
+PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}
+SEVERITY_STYLE = {"warning": "yellow", "error": "red"}
+
+
+def _print_plan(plan: workspace.ImportPlan) -> None:
+    versions = Table(title="Odoo versions", title_justify="left", header_style="bold")
+    for col in ("Id", "Source", "Min Python"):
+        versions.add_column(col)
+    for v in plan.versions:
+        versions.add_row(v.id if v.supported else f"[red]{v.id}[/]", v.source_path, v.min_python or "")
+    console.print(versions)
+
+    projects = Table(title="Projects", title_justify="left", header_style="bold")
+    for col in ("Project", "Edition", "Config", "Venv", "Port", "Status"):
+        projects.add_column(col)
+    for p in plan.projects:
+        status = f"[{PROJECT_STATUS[p.status]}]{p.status.replace('_', ' ')}[/]"
+        if p.already_imported:
+            status += " (imported)"
+        projects.add_row(
+            p.id,
+            p.edition,
+            p.conf_link if p.conf_path else "none",
+            "yes" if p.venv_path else "no",
+            str(p.project.server.http_port),
+            status,
+        )
+    console.print(projects)
+
+    for issue in plan.issues:
+        fix = f" [dim]Fix: {issue.fix.label}[/]" if issue.fix else ""
+        console.print(f"[{SEVERITY_STYLE[issue.severity]}]{issue.severity}[/] {issue.message}{fix}")
+
+
+@app.command()
+def scan(
+    path: Annotated[Path, typer.Argument(help="Folder to scan, e.g. D:\\Applications\\odoo")],
+    apply: Annotated[bool, typer.Option("--apply", help="Write project.toml files and register them")] = False,
+    project: Annotated[
+        list[str] | None, typer.Option("--project", help="Only these project ids (repeatable); default all")
+    ] = None,
+    overwrite: Annotated[bool, typer.Option(help="Replace existing project.toml files")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
+) -> None:
+    """Show the import plan for a folder; apply it with --apply."""
+    if not path.is_dir():
+        console.print(f"[red]Not a folder: {path}[/]")
+        raise typer.Exit(2)
+    plan = workspace.scan(path)
+    if not apply:
+        if as_json:
+            typer.echo(plan.model_dump_json(indent=2, by_alias=True))
+        else:
+            _print_plan(plan)
+            todo = sum(1 for p in plan.projects if p.status != "unsupported" and not p.already_imported)
+            console.print(f"\nRun again with [bold]--apply[/] to write {todo} project.toml file(s).")
+        return
+    with closing(state.connect()) as conn:
+        try:
+            result = workspace.apply(plan, conn, project, overwrite)
+        except workspace.UnknownProjects as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+    if as_json:
+        typer.echo(result.model_dump_json(indent=2))
+        return
+    for written in result.written:
+        console.print(f"[green]wrote[/] {written}")
+    for skipped in result.skipped:
+        console.print(f"[yellow]skipped[/] {skipped}")
+    console.print(f"Registered {result.registered_projects} project(s) on {result.registered_versions} version(s).")
 
 
 @app.command(hidden=True)

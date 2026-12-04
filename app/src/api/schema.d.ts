@@ -38,6 +38,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Workspace Scan */
+        post: operations["workspace_scan_api_v1_workspace_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace/scan/{job_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workspace Plan */
+        get: operations["workspace_plan_api_v1_workspace_scan__job_id__plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Workspace Apply */
+        post: operations["workspace_apply_api_v1_workspace_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/cancel": {
         parameters: {
             query?: never;
@@ -59,6 +110,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApplyIn */
+        ApplyIn: {
+            /** Path */
+            path: string;
+            /** Project Ids */
+            project_ids?: string[] | null;
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite: boolean;
+        };
+        /** ApplyResult */
+        ApplyResult: {
+            /**
+             * Written
+             * @description project.toml files written
+             */
+            written: string[];
+            /**
+             * Skipped
+             * @description Project ids not written, with the reason
+             */
+            skipped: string[];
+            /** Registered Versions */
+            registered_versions: number;
+            /** Registered Projects */
+            registered_projects: number;
+        };
         /** CheckOut */
         CheckOut: {
             /** Id */
@@ -73,6 +153,26 @@ export interface components {
             /** Detail */
             detail: string;
             fix?: components["schemas"]["FixOut"] | null;
+        };
+        /** ConfFound */
+        ConfFound: {
+            /** Path */
+            path: string;
+            /** Http Port */
+            http_port?: number | null;
+            /** Db Name */
+            db_name?: string | null;
+            /** Addons Path */
+            addons_path?: string[];
+            /** Data Dir */
+            data_dir?: string | null;
+        };
+        /** EnterpriseFound */
+        EnterpriseFound: {
+            /** Path */
+            path: string;
+            /** Version */
+            version?: string | null;
         };
         /** FixOut */
         FixOut: {
@@ -95,6 +195,194 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["CheckOut"][];
         };
+        /** ImportPlan */
+        ImportPlan: {
+            /** Root */
+            root: string;
+            /** Versions */
+            versions: components["schemas"]["VersionFound"][];
+            /** Enterprise */
+            enterprise: components["schemas"]["EnterpriseFound"][];
+            /** Venvs */
+            venvs: components["schemas"]["VenvFound"][];
+            /** Confs */
+            confs: components["schemas"]["ConfFound"][];
+            /** Projects */
+            projects: components["schemas"]["ProjectFound"][];
+            /** Issues */
+            issues: components["schemas"]["PlanIssue"][];
+        };
+        /** JobOut */
+        JobOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Progress */
+            progress: number;
+            /** Message */
+            message?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** PlanFix */
+        PlanFix: {
+            /** Action */
+            action: string;
+            /** Label */
+            label: string;
+        };
+        /** PlanIssue */
+        PlanIssue: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "port_conflict" | "no_conf" | "no_venv" | "venv_python_too_old" | "enterprise_missing" | "unsupported_version" | "multiple_sources";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "error";
+            /** Message */
+            message: string;
+            /**
+             * Subjects
+             * @description Ids of the projects or versions it concerns
+             */
+            subjects?: string[];
+            fix?: components["schemas"]["PlanFix"] | null;
+        };
+        /** ProjectFound */
+        ProjectFound: {
+            /**
+             * Id
+             * @description <odoo version>/<folder name>; unique within a plan
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Git */
+            git: boolean;
+            /** Modules */
+            modules: string[];
+            /** Version Id */
+            version_id: string | null;
+            /**
+             * Edition
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            /** Conf Path */
+            conf_path: string | null;
+            /**
+             * Conf Link
+             * @description active: the conf's addons_path lists this project; shared: the version's conf, not wired to it
+             * @enum {string}
+             */
+            conf_link: "active" | "shared" | "none";
+            /**
+             * Conf Secrets
+             * @description Secret keys found in the conf; never copied to project.toml
+             */
+            conf_secrets?: string[];
+            /** Venv Path */
+            venv_path: string | null;
+            /** Toml Path */
+            toml_path: string;
+            /** Already Imported */
+            already_imported: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "needs_setup" | "unsupported";
+            project: components["schemas"]["ProjectToml"];
+        };
+        /**
+         * ProjectToml
+         * @description `project.toml`, schema 1. Paths are relative to the file, or absolute. Secrets never go here.
+         */
+        ProjectToml: {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /** Name */
+            name: string;
+            /** Odoo Version */
+            odoo_version: string;
+            /**
+             * Edition
+             * @default community
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            paths: components["schemas"]["TomlPaths"];
+            server?: components["schemas"]["TomlServer"];
+            database?: components["schemas"]["TomlDatabase"];
+            /** Options */
+            options?: {
+                [key: string]: string;
+            };
+        };
+        /** ScanIn */
+        ScanIn: {
+            /** Path */
+            path: string;
+        };
+        /** TomlDatabase */
+        TomlDatabase: {
+            /** Name */
+            name?: string | null;
+            /** Filter */
+            filter?: string | null;
+        };
+        /** TomlPaths */
+        TomlPaths: {
+            /** Odoo */
+            odoo: string;
+            /** Enterprise */
+            enterprise?: string | null;
+            /** Addons */
+            addons?: string[];
+            /** Venv */
+            venv?: string | null;
+            /** Data Dir */
+            data_dir?: string | null;
+        };
+        /** TomlServer */
+        TomlServer: {
+            /**
+             * Http Port
+             * @default auto
+             */
+            http_port: number | "auto";
+            /**
+             * Gevent Port
+             * @default auto
+             */
+            gevent_port: number | "auto";
+            /**
+             * Workers
+             * @default 0
+             */
+            workers: number;
+            /** Dev */
+            dev?: string[];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -107,6 +395,28 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VenvFound */
+        VenvFound: {
+            /** Path */
+            path: string;
+            /** Python */
+            python?: string | null;
+        };
+        /** VersionFound */
+        VersionFound: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: string;
+            /** Supported */
+            supported: boolean;
+            /** Source Path */
+            source_path: string;
+            /** Git Head */
+            git_head?: string | null;
+            /** Min Python */
+            min_python?: string | null;
         };
     };
     responses: never;
@@ -154,9 +464,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_scan_api_v1_workspace_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_plan_api_v1_workspace_scan__job_id__plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_apply_api_v1_workspace_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyResult"];
                 };
             };
             /** @description Validation Error */

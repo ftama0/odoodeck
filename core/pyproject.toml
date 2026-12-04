@@ -12,6 +12,7 @@ dependencies = [
     "rich>=13",
     "pydantic>=2.7",
     "pywin32>=306; sys_platform == 'win32'",
+    "tomli-w>=1.2.0",
 ]
 
 [project.scripts]

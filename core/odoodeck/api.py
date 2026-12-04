@@ -3,7 +3,8 @@
 import asyncio
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -13,9 +14,10 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, health
+from odoodeck import __version__, health, state, workspace
 from odoodeck.events import EventBus
-from odoodeck.jobs import JobManager
+from odoodeck.jobs import JobManager, JobState
+from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
 
@@ -37,6 +39,34 @@ class CheckOut(BaseModel):
 class HealthOut(BaseModel):
     version: str
     checks: list[CheckOut]
+
+
+class JobOut(BaseModel):
+    id: str
+    kind: str
+    state: Literal["queued", "running", "done", "failed", "cancelled"]
+    progress: float
+    message: str | None = None
+    error: str | None = None
+    created_at: str
+    finished_at: str | None = None
+
+
+class ScanIn(BaseModel):
+    path: str
+
+
+class ApplyIn(BaseModel):
+    path: str
+    project_ids: list[str] | None = None
+    overwrite: bool = False
+
+
+def _folder(path: str) -> Path:
+    folder = Path(path)
+    if not folder.is_absolute() or not folder.is_dir():
+        raise ProblemError(422, "FOLDER_NOT_FOUND", "Choose an existing folder", detail=path)
+    return folder
 
 
 class ProblemError(Exception):
@@ -118,11 +148,36 @@ def create_app(
         return HealthOut.model_validate({"version": __version__, "checks": [c.to_dict() for c in health.run_all()]})
 
     @v1.get("/jobs/{job_id}")
-    def get_job(job_id: str) -> dict[str, Any]:
+    def get_job(job_id: str) -> JobOut:
         job = jobs.get(job_id)
         if job is None:
             raise ProblemError(404, "JOB_NOT_FOUND", f"No job {job_id}")
-        return job.to_dict()
+        return JobOut.model_validate(job.to_dict())
+
+    @v1.post("/workspace/scan", status_code=202)
+    def workspace_scan(body: ScanIn) -> JobOut:
+        root = _folder(body.path)
+        job = jobs.submit("workspace.scan", lambda ctx: workspace.scan(root, ctx.progress, ctx.check_cancelled))
+        return JobOut.model_validate(job.to_dict())
+
+    @v1.get("/workspace/scan/{job_id}/plan")
+    def workspace_plan(job_id: str) -> ImportPlan:
+        job = jobs.get(job_id)
+        if job is None or job.kind != "workspace.scan":
+            raise ProblemError(404, "JOB_NOT_FOUND", f"No scan job {job_id}")
+        if job.state != JobState.DONE:
+            raise ProblemError(409, "JOB_NOT_DONE", "The scan has not finished", detail=str(job.state))
+        plan: ImportPlan = job.result
+        return plan
+
+    @v1.post("/workspace/apply")
+    def workspace_apply(body: ApplyIn) -> ApplyResult:
+        plan = workspace.scan(_folder(body.path))
+        with closing(state.connect()) as conn:
+            try:
+                return workspace.apply(plan, conn, body.project_ids, body.overwrite)
+            except workspace.UnknownProjects as exc:
+                raise ProblemError(422, "UNKNOWN_PROJECTS", "Some projects are not in the plan", str(exc)) from exc
 
     @v1.post("/jobs/{job_id}/cancel")
     def cancel_job(job_id: str) -> dict[str, Any]:

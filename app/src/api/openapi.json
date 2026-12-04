@@ -44,9 +44,122 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Job Api V1 Jobs  Job Id  Get"
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace/scan": {
+      "post": {
+        "summary": "Workspace Scan",
+        "operationId": "workspace_scan_api_v1_workspace_scan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace/scan/{job_id}/plan": {
+      "get": {
+        "summary": "Workspace Plan",
+        "operationId": "workspace_plan_api_v1_workspace_scan__job_id__plan_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace/apply": {
+      "post": {
+        "summary": "Workspace Apply",
+        "operationId": "workspace_apply_api_v1_workspace_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResult"
                 }
               }
             }
@@ -108,6 +221,74 @@
   },
   "components": {
     "schemas": {
+      "ApplyIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "project_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Ids"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "title": "Overwrite",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ApplyIn"
+      },
+      "ApplyResult": {
+        "properties": {
+          "written": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Written",
+            "description": "project.toml files written"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped",
+            "description": "Project ids not written, with the reason"
+          },
+          "registered_versions": {
+            "type": "integer",
+            "title": "Registered Versions"
+          },
+          "registered_projects": {
+            "type": "integer",
+            "title": "Registered Projects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "written",
+          "skipped",
+          "registered_versions",
+          "registered_projects"
+        ],
+        "title": "ApplyResult"
+      },
       "CheckOut": {
         "properties": {
           "id": {
@@ -150,6 +331,83 @@
           "detail"
         ],
         "title": "CheckOut"
+      },
+      "ConfFound": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "http_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Port"
+          },
+          "db_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Db Name"
+          },
+          "addons_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addons Path"
+          },
+          "data_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ConfFound"
+      },
+      "EnterpriseFound": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "EnterpriseFound"
       },
       "FixOut": {
         "properties": {
@@ -214,6 +472,525 @@
         ],
         "title": "HealthOut"
       },
+      "ImportPlan": {
+        "properties": {
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionFound"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "enterprise": {
+            "items": {
+              "$ref": "#/components/schemas/EnterpriseFound"
+            },
+            "type": "array",
+            "title": "Enterprise"
+          },
+          "venvs": {
+            "items": {
+              "$ref": "#/components/schemas/VenvFound"
+            },
+            "type": "array",
+            "title": "Venvs"
+          },
+          "confs": {
+            "items": {
+              "$ref": "#/components/schemas/ConfFound"
+            },
+            "type": "array",
+            "title": "Confs"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectFound"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root",
+          "versions",
+          "enterprise",
+          "venvs",
+          "confs",
+          "projects",
+          "issues"
+        ],
+        "title": "ImportPlan"
+      },
+      "JobOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "progress",
+          "created_at"
+        ],
+        "title": "JobOut"
+      },
+      "PlanFix": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "label"
+        ],
+        "title": "PlanFix"
+      },
+      "PlanIssue": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "port_conflict",
+              "no_conf",
+              "no_venv",
+              "venv_python_too_old",
+              "enterprise_missing",
+              "unsupported_version",
+              "multiple_sources"
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "error"
+            ],
+            "title": "Severity"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "subjects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Subjects",
+            "description": "Ids of the projects or versions it concerns"
+          },
+          "fix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanFix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "title": "PlanIssue"
+      },
+      "ProjectFound": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "<odoo version>/<folder name>; unique within a plan"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "git": {
+            "type": "boolean",
+            "title": "Git"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modules"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition"
+          },
+          "conf_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conf Path"
+          },
+          "conf_link": {
+            "type": "string",
+            "enum": [
+              "active",
+              "shared",
+              "none"
+            ],
+            "title": "Conf Link",
+            "description": "active: the conf's addons_path lists this project; shared: the version's conf, not wired to it"
+          },
+          "conf_secrets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conf Secrets",
+            "description": "Secret keys found in the conf; never copied to project.toml"
+          },
+          "venv_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venv Path"
+          },
+          "toml_path": {
+            "type": "string",
+            "title": "Toml Path"
+          },
+          "already_imported": {
+            "type": "boolean",
+            "title": "Already Imported"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "needs_setup",
+              "unsupported"
+            ],
+            "title": "Status"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectToml"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "git",
+          "modules",
+          "version_id",
+          "edition",
+          "conf_path",
+          "conf_link",
+          "venv_path",
+          "toml_path",
+          "already_imported",
+          "status",
+          "project"
+        ],
+        "title": "ProjectFound"
+      },
+      "ProjectToml": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "title": "Schema",
+            "default": 1
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "odoo_version": {
+            "type": "string",
+            "title": "Odoo Version"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition",
+            "default": "community"
+          },
+          "paths": {
+            "$ref": "#/components/schemas/TomlPaths"
+          },
+          "server": {
+            "$ref": "#/components/schemas/TomlServer"
+          },
+          "database": {
+            "$ref": "#/components/schemas/TomlDatabase"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "odoo_version",
+          "paths"
+        ],
+        "title": "ProjectToml",
+        "description": "`project.toml`, schema 1. Paths are relative to the file, or absolute. Secrets never go here."
+      },
+      "ScanIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ScanIn"
+      },
+      "TomlDatabase": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filter"
+          }
+        },
+        "type": "object",
+        "title": "TomlDatabase"
+      },
+      "TomlPaths": {
+        "properties": {
+          "odoo": {
+            "type": "string",
+            "title": "Odoo"
+          },
+          "enterprise": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise"
+          },
+          "addons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addons"
+          },
+          "venv": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venv"
+          },
+          "data_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "odoo"
+        ],
+        "title": "TomlPaths"
+      },
+      "TomlServer": {
+        "properties": {
+          "http_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              }
+            ],
+            "title": "Http Port",
+            "default": "auto"
+          },
+          "gevent_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              }
+            ],
+            "title": "Gevent Port",
+            "default": "auto"
+          },
+          "workers": {
+            "type": "integer",
+            "title": "Workers",
+            "default": 0
+          },
+          "dev": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dev"
+          }
+        },
+        "type": "object",
+        "title": "TomlServer"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -253,6 +1030,80 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VenvFound": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "python": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Python"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "VenvFound"
+      },
+      "VersionFound": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "git_head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Head"
+          },
+          "min_python": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Python"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "supported",
+          "source_path"
+        ],
+        "title": "VersionFound"
       }
     }
   }

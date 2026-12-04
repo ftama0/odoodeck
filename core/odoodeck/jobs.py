@@ -6,7 +6,7 @@ import traceback
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -36,9 +36,11 @@ class Job:
     error: str | None = None
     created_at: str = field(default_factory=_now)
     finished_at: str | None = None
+    result: Any = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
-        data = asdict(self)
+        """The job's status; `result` is left out (it can be large) and read through the owning API."""
+        data = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "result"}
         data["state"] = str(self.state)
         return data
 
@@ -68,7 +70,7 @@ class JobContext:
         self._manager._changed(self._job, "job.progress")
 
 
-JobFn = Callable[[JobContext], None]
+JobFn = Callable[[JobContext], Any]
 
 
 class JobManager:
@@ -110,7 +112,7 @@ class JobManager:
         job.state = JobState.RUNNING
         self._changed(job, "job.progress")
         try:
-            fn(ctx)
+            result = fn(ctx)
         except JobCancelled:
             self._finish(job, JobState.CANCELLED, "job.failed")
         except Exception as exc:  # noqa: BLE001 - a job failure must never crash the core
@@ -118,6 +120,7 @@ class JobManager:
             job.message = traceback.format_exc(limit=5)
             self._finish(job, JobState.FAILED, "job.failed")
         else:
+            job.result = result
             job.progress = 1.0
             self._finish(job, JobState.DONE, "job.done")
 
