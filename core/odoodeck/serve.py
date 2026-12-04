@@ -71,7 +71,8 @@ def serve(port: int, token: str, watch_stdin: bool, extra_origins: list[str]) ->
         _exit_when_stdin_closes()
     print(f"READY port={real_port} pid={os.getpid()}", flush=True)
     try:
-        uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[sock])
+        # ws="websockets-sansio": fail at start, not silently, if the events socket cannot be served.
+        uvicorn.Server(uvicorn.Config(app, log_level="warning", ws="websockets-sansio")).run(sockets=[sock])
     finally:
         del job_handle
         lock.close()

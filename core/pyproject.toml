@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2.7",
     "pywin32>=306; sys_platform == 'win32'",
     "tomli-w>=1.2.0",
+    "websockets>=13",
 ]
 
 [project.scripts]

@@ -10,6 +10,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-hide",
     "core:window:allow-is-maximized",
-    "opener:default"
+    "opener:default",
+    "dialog:allow-open"
   ]
 }

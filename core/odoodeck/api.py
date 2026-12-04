@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, health, state, workspace
+from odoodeck import __version__, health, projects, state, workspace
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobManager, JobState
 from odoodeck.workspace.models import ApplyResult, ImportPlan
@@ -169,6 +169,11 @@ def create_app(
             raise ProblemError(409, "JOB_NOT_DONE", "The scan has not finished", detail=str(job.state))
         plan: ImportPlan = job.result
         return plan
+
+    @v1.get("/projects")
+    def list_projects() -> list[projects.ProjectOut]:
+        with closing(state.connect()) as conn:
+            return projects.list_projects(conn)
 
     @v1.post("/workspace/apply")
     def workspace_apply(body: ApplyIn) -> ApplyResult:

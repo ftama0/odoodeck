@@ -139,6 +139,28 @@
         }
       }
     },
+    "/api/v1/projects": {
+      "get": {
+        "summary": "List Projects",
+        "operationId": "list_projects_api_v1_projects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Projects Api V1 Projects Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/apply": {
       "post": {
         "summary": "Workspace Apply",
@@ -802,6 +824,71 @@
           "project"
         ],
         "title": "ProjectFound"
+      },
+      "ProjectOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "odoo_version": {
+            "type": "string",
+            "title": "Odoo Version"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition"
+          },
+          "toml_path": {
+            "type": "string",
+            "title": "Toml Path"
+          },
+          "http_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Port"
+          },
+          "needs_setup": {
+            "type": "boolean",
+            "title": "Needs Setup"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "odoo_version",
+          "edition",
+          "toml_path",
+          "http_port",
+          "needs_setup"
+        ],
+        "title": "ProjectOut"
       },
       "ProjectToml": {
         "properties": {

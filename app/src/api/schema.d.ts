@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Projects */
+        get: operations["list_projects_api_v1_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace/apply": {
         parameters: {
             query?: never;
@@ -310,6 +327,28 @@ export interface components {
             status: "ready" | "needs_setup" | "unsupported";
             project: components["schemas"]["ProjectToml"];
         };
+        /** ProjectOut */
+        ProjectOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Odoo Version */
+            odoo_version: string;
+            /**
+             * Edition
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            /** Toml Path */
+            toml_path: string;
+            /** Http Port */
+            http_port: number | null;
+            /** Needs Setup */
+            needs_setup: boolean;
+            /** Error */
+            error?: string | null;
+        };
         /**
          * ProjectToml
          * @description `project.toml`, schema 1. Paths are relative to the file, or absolute. Secrets never go here.
@@ -538,6 +577,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_api_v1_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"][];
                 };
             };
         };

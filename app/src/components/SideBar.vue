@@ -1,10 +1,24 @@
 <script setup lang="ts">
 import { Activity, Database, Layers, Plus, Settings2 } from "lucide-vue-next";
 import { computed } from "vue";
-import { useHealth } from "../queries";
+import { useHealth, useProjects } from "../queries";
+import StatusDot from "./ui/StatusDot.vue";
 
 const health = useHealth();
 const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.status !== "ok").length ?? 0);
+
+const projects = useProjects();
+// Grouped by version and edition, newest version first (mockup: Sidebar).
+const groups = computed(() => {
+  const byKey = new Map<string, NonNullable<typeof projects.data.value>>();
+  for (const p of projects.data.value ?? []) {
+    const key = `${p.odoo_version} · ${p.edition === "enterprise" ? "Enterprise" : "Community"}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), p]);
+  }
+  return [...byKey.entries()]
+    .sort(([a], [b]) => b.localeCompare(a, undefined, { numeric: true }))
+    .map(([label, items]) => ({ label, items: [...items].sort((a, b) => a.name.localeCompare(b.name)) }));
+});
 </script>
 
 <template>
@@ -21,9 +35,26 @@ const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.st
     <section aria-label="Projects" class="projects">
       <div class="section-head">
         <span>Projects</span>
-        <button type="button" class="add" aria-label="New project" disabled><Plus :size="15" /></button>
+        <RouterLink to="/import" class="add" aria-label="Import a workspace" title="Import a workspace">
+          <Plus :size="15" />
+        </RouterLink>
       </div>
-      <p class="empty">No projects yet. Importing a workspace arrives in M1.</p>
+      <p v-if="projects.isError.value" class="empty">{{ projects.error.value?.message }}</p>
+      <p v-else-if="projects.data.value && !projects.data.value.length" class="empty">
+        No projects yet. <RouterLink to="/import">Import a workspace</RouterLink> to bring yours in.
+      </p>
+      <div v-else class="list">
+        <template v-for="group in groups" :key="group.label">
+          <div class="group">{{ group.label }}</div>
+          <div v-for="p in group.items" :key="p.id" class="item project" :title="p.error ?? p.toml_path">
+            <StatusDot :status="p.error ? 'error' : p.needs_setup ? 'warning' : 'idle'" />
+            <span class="grow name">{{ p.name }}</span>
+            <span v-if="p.error" class="flag flag--err">missing</span>
+            <span v-else-if="p.needs_setup" class="flag">setup</span>
+            <span v-else-if="p.http_port" class="port mono">:{{ p.http_port }}</span>
+          </div>
+        </template>
+      </div>
     </section>
 
     <span class="item disabled"><Settings2 :size="16" /><span class="grow">Settings</span></span>
@@ -85,8 +116,42 @@ const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.st
   line-height: 18px;
 }
 .projects {
+  display: flex;
   flex: 1;
   min-height: 0;
+  flex-direction: column;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+}
+.group {
+  padding: 8px 10px 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.project {
+  cursor: default;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.flag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--warn-text);
+}
+.flag--err {
+  color: var(--err-text);
 }
 .section-head {
   display: flex;
@@ -109,6 +174,12 @@ const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.st
   border-radius: 6px;
   background: transparent;
   color: var(--text-3);
+}
+.add:hover {
+  background: var(--bg-hover);
+}
+.empty a {
+  color: var(--accent-text);
 }
 .empty {
   margin: 6px 10px;

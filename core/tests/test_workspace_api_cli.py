@@ -73,3 +73,17 @@ def test_cli_scan_is_read_only_and_apply_writes(ws: Path) -> None:
 
     bad = runner.invoke(cli, ["scan", str(ws), "--apply", "--project", "x/y"])
     assert bad.exit_code == 2
+
+
+def test_projects_lists_what_apply_registered(client: TestClient, ws: Path) -> None:
+    assert client.get("/api/v1/projects", headers=AUTH).json() == []
+    client.post(
+        "/api/v1/workspace/apply", json={"path": str(ws), "project_ids": ["16.0/ebkm", "19.0/multi"]}, headers=AUTH
+    )
+    listed = {p["name"]: p for p in client.get("/api/v1/projects", headers=AUTH).json()}
+    assert listed["ebkm"]["odoo_version"] == "16.0"
+    assert listed["ebkm"]["needs_setup"] is False
+    assert listed["multi"]["edition"] == "community"
+    (ws / "19" / "projects" / "multi" / "project.toml").unlink()
+    listed = {p["name"]: p for p in client.get("/api/v1/projects", headers=AUTH).json()}
+    assert listed["multi"]["error"] == "project.toml is missing"

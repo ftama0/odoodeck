@@ -16,6 +16,7 @@ fn show_main(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(core::CoreState::default())
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show OdooDeck", true, None::<&str>)?;
