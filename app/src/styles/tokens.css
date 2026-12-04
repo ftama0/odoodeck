@@ -1,0 +1,77 @@
+/* Design tokens from the OdooDeck mockup. Dark theme (v0.2) will be a second set of these values. */
+:root {
+  --font-sans: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --text-base: 13px;
+
+  --bg: #ffffff;
+  --bg-chrome: #f7f7f9;
+  --bg-subtle: #fafafb;
+  --bg-hover: #f1f1f4;
+  --border: #e7e7eb;
+  --border-strong: #e4e4e9;
+  --divider: #f0f0f3;
+
+  --text: #18181b;
+  --text-2: #3f3f46;
+  --text-3: #52525b;
+  --text-muted: #63636e;
+
+  --accent: #5b3fe6;
+  --accent-text: #4a2fd1;
+  --accent-subtle: #f8f6ff;
+  --accent-soft: #efecfe;
+  --accent-border: #ddd6fe;
+
+  --ok: #16a34a;
+  --ok-text: #15803d;
+  --ok-bg: #eaf7ee;
+  --warn: #f59e0b;
+  --warn-text: #b45309;
+  --warn-bg: #fef3e2;
+  --err: #dc2626;
+  --err-text: #b91c1c;
+  --err-bg: #fdf0f0;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --control-h: 32px;
+  --shadow-raised: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-dialog: 0 24px 64px rgba(24, 24, 27, 0.22);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}

@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import SideBar from "./components/SideBar.vue";
+import StatusBar from "./components/StatusBar.vue";
+import TitleBar from "./components/TitleBar.vue";
+import StatusDot from "./components/ui/StatusDot.vue";
+import { coreStatus } from "./core";
+</script>
+
+<template>
+  <div class="window">
+    <TitleBar />
+    <div class="body">
+      <SideBar />
+      <main class="main">
+        <div v-if="coreStatus.state === 'starting'" class="notice">
+          <StatusDot status="busy" /> Starting the OdooDeck core…
+        </div>
+        <div v-else-if="coreStatus.state === 'failed'" class="notice notice--error">
+          <strong>The OdooDeck core could not start.</strong>
+          <span>{{ coreStatus.message }}</span>
+        </div>
+        <RouterView v-else />
+      </main>
+    </div>
+    <StatusBar />
+  </div>
+</template>
+
+<style scoped>
+.window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px;
+  color: var(--text-3);
+}
+.notice--error {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid #f1c4c4;
+  border-radius: var(--radius-lg);
+  background: var(--err-bg);
+  color: var(--err-text);
+  user-select: text;
+}
+</style>

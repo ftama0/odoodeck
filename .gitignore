@@ -1,0 +1,12 @@
+# Python core
+core/.venv/
+core/build/
+core/dist/
+core/*.spec
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated session files never belong in the repo
+.odoodeck/

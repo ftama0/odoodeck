@@ -1,0 +1,249 @@
+"""Environment checks that need no credentials. PostgreSQL login checks arrive in M1."""
+
+import glob
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+MIN_FREE_BYTES = 5 * 1024**3
+
+
+class Status(StrEnum):
+    OK = "ok"
+    WARNING = "warning"
+    ERROR = "error"
+
+
+@dataclass
+class Fix:
+    action: str
+    label: str
+    command: str | None = None
+
+
+@dataclass
+class CheckResult:
+    id: str
+    label: str
+    status: Status
+    detail: str
+    fix: Fix | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["status"] = str(self.status)
+        return data
+
+
+class Probe:
+    """Everything the checks read from the machine; tests replace it."""
+
+    def which(self, name: str) -> str | None:
+        return shutil.which(name)
+
+    def glob(self, pattern: str) -> list[str]:
+        return sorted(glob.glob(pattern))
+
+    def run(self, args: list[str], timeout: float = 10) -> tuple[int, str]:
+        try:
+            done = subprocess.run(
+                args,
+                # The core's own stdin is the pipe the app watches; a child sharing it blocks on Windows.
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return 127, ""
+        return done.returncode, (done.stdout + done.stderr).strip()
+
+    def port_open(self, host: str, port: int, timeout: float = 1.0) -> bool:
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+    def long_paths_enabled(self) -> bool | None:
+        if sys.platform != "win32":
+            return None
+        import winreg
+
+        try:
+            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem")
+            value, _ = winreg.QueryValueEx(key, "LongPathsEnabled")
+        except OSError:
+            return False
+        return bool(value == 1)
+
+    def free_bytes(self, path: Path) -> int:
+        return shutil.disk_usage(path).free
+
+
+def _first_line(text: str) -> str:
+    return text.splitlines()[0].strip() if text else ""
+
+
+def check_git(p: Probe) -> CheckResult:
+    git = p.which("git")
+    if not git:
+        return CheckResult(
+            "git",
+            "Git",
+            Status.ERROR,
+            "git was not found in PATH.",
+            Fix("winget", "Install Git", "winget install Git.Git"),
+        )
+    _, version = p.run([git, "--version"])
+    code, _ = p.run([git, "credential-manager", "--version"])
+    if code != 0:
+        return CheckResult(
+            "git",
+            "Git",
+            Status.WARNING,
+            f"{_first_line(version)}; Git Credential Manager not found, Enterprise downloads "
+            "will not be able to sign in.",
+            Fix("winget", "Install Git with Credential Manager", "winget install Git.Git"),
+        )
+    return CheckResult("git", "Git", Status.OK, f"{_first_line(version)} with Credential Manager")
+
+
+def find_pg_bin(p: Probe) -> str | None:
+    psql = p.which("psql")
+    if psql:
+        return str(Path(psql).parent)
+    candidates = p.glob(os.path.join(os.environ.get("PROGRAMFILES", r"C:\Program Files"), "PostgreSQL", "*", "bin"))
+
+    def major(path: str) -> float:
+        match = re.search(r"PostgreSQL[\\/](\d+(?:\.\d+)?)", path)
+        return float(match.group(1)) if match else 0.0
+
+    candidates = [c for c in candidates if Path(c, "psql.exe").exists() or Path(c, "psql").exists()]
+    return max(candidates, key=major) if candidates else None
+
+
+def check_pg_tools(p: Probe) -> CheckResult:
+    bin_dir = find_pg_bin(p)
+    if not bin_dir:
+        return CheckResult(
+            "pg_tools",
+            "PostgreSQL tools",
+            Status.ERROR,
+            "psql, pg_dump and pg_restore were not found.",
+            Fix("winget", "Install PostgreSQL", "winget install PostgreSQL.PostgreSQL.16"),
+        )
+    missing = [
+        t
+        for t in ("psql", "pg_dump", "pg_restore")
+        if not (Path(bin_dir, f"{t}.exe").exists() or Path(bin_dir, t).exists())
+    ]
+    if missing:
+        return CheckResult(
+            "pg_tools",
+            "PostgreSQL tools",
+            Status.ERROR,
+            f"Missing in {bin_dir}: {', '.join(missing)}.",
+            Fix("pick_folder", "Point to the PostgreSQL bin folder"),
+        )
+    _, version = p.run([str(Path(bin_dir, "psql")), "--version"])
+    return CheckResult("pg_tools", "PostgreSQL tools", Status.OK, f"{_first_line(version)} in {bin_dir}")
+
+
+def check_postgres_port(p: Probe, host: str = "127.0.0.1", port: int = 5432) -> CheckResult:
+    if p.port_open(host, port):
+        return CheckResult("postgres", "PostgreSQL server", Status.OK, f"Listening on :{port}")
+    return CheckResult(
+        "postgres",
+        "PostgreSQL server",
+        Status.ERROR,
+        f"Nothing is listening on {host}:{port}. Start the PostgreSQL service.",
+        Fix("open_services", "Open Windows Services"),
+    )
+
+
+def check_wkhtmltopdf(p: Probe) -> CheckResult:
+    exe = p.which("wkhtmltopdf")
+    if not exe:
+        default = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"), "wkhtmltopdf", "bin", "wkhtmltopdf.exe")
+        exe = str(default) if default.exists() else None
+    fix = Fix("winget", "Install wkhtmltopdf 0.12.6", "winget install wkhtmltopdf.wkhtmltox")
+    if not exe:
+        return CheckResult("wkhtmltopdf", "wkhtmltopdf", Status.ERROR, "Not found. Odoo cannot print PDF reports.", fix)
+    _, out = p.run([exe, "--version"])
+    line = _first_line(out)
+    if "0.12.6" in line and "patched qt" in line.lower():
+        return CheckResult("wkhtmltopdf", "wkhtmltopdf", Status.OK, line)
+    return CheckResult(
+        "wkhtmltopdf",
+        "wkhtmltopdf",
+        Status.WARNING,
+        f"{line or 'Unknown version'}; Odoo needs 0.12.6 with patched qt for correct headers and footers.",
+        fix,
+    )
+
+
+def check_uv(p: Probe) -> CheckResult:
+    uv = os.environ.get("ODOODECK_UV") or p.which("uv")
+    if not uv:
+        return CheckResult(
+            "uv",
+            "uv",
+            Status.ERROR,
+            "uv was not found; it should ship with OdooDeck.",
+            Fix("reinstall", "Reinstall OdooDeck"),
+        )
+    _, out = p.run([uv, "--version"])
+    return CheckResult("uv", "uv", Status.OK, _first_line(out) or uv)
+
+
+def check_long_paths(p: Probe) -> CheckResult:
+    enabled = p.long_paths_enabled()
+    if enabled is None:
+        return CheckResult("long_paths", "Long paths", Status.OK, "Not applicable on this platform")
+    if enabled:
+        return CheckResult("long_paths", "Long paths", Status.OK, "Enabled")
+    return CheckResult(
+        "long_paths",
+        "Long paths",
+        Status.WARNING,
+        "Windows long paths are off; deep addon folders may fail to install.",
+        Fix("show_steps", "Show how to enable (needs admin)"),
+    )
+
+
+def check_disk(p: Probe, path: Path) -> CheckResult:
+    free = p.free_bytes(path)
+    gb = free / 1024**3
+    if free >= MIN_FREE_BYTES:
+        return CheckResult("disk", "Disk space", Status.OK, f"{gb:.0f} GB free on {path.anchor or path}")
+    return CheckResult(
+        "disk",
+        "Disk space",
+        Status.WARNING,
+        f"Only {gb:.1f} GB free on {path.anchor or path}; at least 5 GB is recommended.",
+    )
+
+
+def run_all(probe: Probe | None = None, workspace: Path | None = None) -> list[CheckResult]:
+    p = probe or Probe()
+    target = workspace or Path.home()
+    checks: list[Callable[[], CheckResult]] = [
+        lambda: check_postgres_port(p),
+        lambda: check_pg_tools(p),
+        lambda: check_git(p),
+        lambda: check_wkhtmltopdf(p),
+        lambda: check_uv(p),
+        lambda: check_long_paths(p),
+        lambda: check_disk(p, target),
+    ]
+    return [check() for check in checks]

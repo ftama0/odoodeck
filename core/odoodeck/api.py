@@ -1,0 +1,156 @@
+"""Local HTTP API (spec: Local API). Bound to 127.0.0.1, every call needs the session token."""
+
+import asyncio
+import secrets
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from contextlib import asynccontextmanager
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.cors import CORSMiddleware
+
+from odoodeck import __version__, health
+from odoodeck.events import EventBus
+from odoodeck.jobs import JobManager
+
+TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
+
+
+class FixOut(BaseModel):
+    action: str
+    label: str
+    command: str | None = None
+
+
+class CheckOut(BaseModel):
+    id: str
+    label: str
+    status: Literal["ok", "warning", "error"]
+    detail: str
+    fix: FixOut | None = None
+
+
+class HealthOut(BaseModel):
+    version: str
+    checks: list[CheckOut]
+
+
+class ProblemError(Exception):
+    """An error the GUI can show as is: stable `code`, plain `title`, optional one-click `fix`."""
+
+    def __init__(
+        self, status: int, code: str, title: str, detail: str | None = None, fix: dict[str, str] | None = None
+    ) -> None:
+        super().__init__(title)
+        self.status, self.code, self.title, self.detail, self.fix = status, code, title, detail, fix
+
+
+def problem_response(err: ProblemError) -> JSONResponse:
+    body: dict[str, Any] = {
+        "type": f"urn:odoodeck:error:{err.code.lower().replace('_', '-')}",
+        "title": err.title,
+        "status": err.status,
+        "code": err.code,
+    }
+    if err.detail:
+        body["detail"] = err.detail
+    if err.fix:
+        body["fix"] = err.fix
+    return JSONResponse(body, status_code=err.status, media_type="application/problem+json")
+
+
+def create_app(
+    token: str, bus: EventBus, jobs: JobManager, allowed_hosts: Iterable[str], extra_origins: Iterable[str] = ()
+) -> FastAPI:
+    hosts = set(allowed_hosts)
+    origins = [*TAURI_ORIGINS, *extra_origins]
+    expected = f"Bearer {token}"
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        bus.bind_loop(asyncio.get_running_loop())
+        yield
+        jobs.shutdown()
+
+    app = FastAPI(
+        title="OdooDeck core",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url="/api/v1/openapi.json",
+    )
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
+
+    @app.middleware("http")
+    async def host_guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        # Blocks DNS rebinding: a page on another domain resolving to 127.0.0.1 sends its own Host.
+        if request.headers.get("host") not in hosts:
+            return problem_response(ProblemError(400, "BAD_HOST", "Requests must target 127.0.0.1"))
+        return await call_next(request)
+
+    @app.exception_handler(ProblemError)
+    async def on_problem(_: Request, exc: ProblemError) -> JSONResponse:
+        return problem_response(exc)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def on_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return problem_response(ProblemError(exc.status_code, f"HTTP_{exc.status_code}", str(exc.detail)))
+
+    @app.exception_handler(RequestValidationError)
+    async def on_validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return problem_response(
+            ProblemError(422, "INVALID_REQUEST", "The request is not valid", detail=str(exc.errors()))
+        )
+
+    def require_token(request: Request) -> None:
+        if not secrets.compare_digest(request.headers.get("authorization", ""), expected):
+            raise ProblemError(401, "UNAUTHORIZED", "Missing or wrong session token")
+
+    v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_token)])
+
+    @v1.get("/health")
+    def get_health() -> HealthOut:
+        return HealthOut.model_validate({"version": __version__, "checks": [c.to_dict() for c in health.run_all()]})
+
+    @v1.get("/jobs/{job_id}")
+    def get_job(job_id: str) -> dict[str, Any]:
+        job = jobs.get(job_id)
+        if job is None:
+            raise ProblemError(404, "JOB_NOT_FOUND", f"No job {job_id}")
+        return job.to_dict()
+
+    @v1.post("/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str) -> dict[str, Any]:
+        if not jobs.cancel(job_id):
+            raise ProblemError(409, "JOB_NOT_CANCELLABLE", "The job is finished or does not exist")
+        return {"cancelled": True}
+
+    app.include_router(v1)
+
+    @app.websocket("/api/v1/events")
+    async def events(ws: WebSocket) -> None:
+        # Browsers cannot set headers on a WebSocket, so the token comes as a query parameter.
+        origin = ws.headers.get("origin")
+        if (
+            ws.headers.get("host") not in hosts
+            or not secrets.compare_digest(ws.query_params.get("token", ""), token)
+            or (origin is not None and origin not in origins)
+        ):
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        queue = bus.subscribe()
+        try:
+            while True:
+                await ws.send_json(await queue.get())
+        except WebSocketDisconnect:
+            pass
+        finally:
+            bus.unsubscribe(queue)
+
+    return app
