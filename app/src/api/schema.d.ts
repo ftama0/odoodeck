@@ -130,6 +130,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Project
+         * @description Sync the env if needed, resolve ports, write odoo.conf and spawn Odoo (job).
+         */
+        post: operations["start_project_api_v1_projects__project_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart Project */
+        post: operations["restart_project_api_v1_projects__project_id__restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Project */
+        post: operations["stop_project_api_v1_projects__project_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instance */
+        get: operations["get_instance_api_v1_projects__project_id__instance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logs
+         * @description Buffered log entries after `since` (a seq); `level` keeps that level and above.
+         */
+        get: operations["get_logs_api_v1_projects__project_id__logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/gitignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Gitignore
+         * @description Answer once per repo: add .odoodeck/ to its .gitignore, or leave the file alone.
+         */
+        post: operations["decide_gitignore_api_v1_projects__project_id__gitignore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/env/sync": {
         parameters: {
             query?: never;
@@ -291,6 +402,14 @@ export interface components {
             /** Command */
             command?: string | null;
         };
+        /** GitignoreIn */
+        GitignoreIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "add" | "skip";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -320,6 +439,28 @@ export interface components {
             /** Issues */
             issues: components["schemas"]["PlanIssue"][];
         };
+        /** InstanceOut */
+        InstanceOut: {
+            /** Project Id */
+            project_id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "starting" | "running" | "stopping" | "stopped" | "failed";
+            /** Pid */
+            pid?: number | null;
+            /** Http Port */
+            http_port?: number | null;
+            /** Gevent Port */
+            gevent_port?: number | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error */
+            error?: string | null;
+        };
         /** JobOut */
         JobOut: {
             /** Id */
@@ -337,10 +478,33 @@ export interface components {
             message?: string | null;
             /** Error */
             error?: string | null;
+            /** Error Code */
+            error_code?: string | null;
             /** Created At */
             created_at: string;
             /** Finished At */
             finished_at?: string | null;
+        };
+        /** LogEntryOut */
+        LogEntryOut: {
+            /** Seq */
+            seq: number;
+            /** Level */
+            level: string;
+            /** Message */
+            message: string;
+            /** Time */
+            time?: string | null;
+            /** Pid */
+            pid?: number | null;
+            /** Db */
+            db?: string | null;
+            /** Logger */
+            logger?: string | null;
+            /** File */
+            file?: string | null;
+            /** Line */
+            line?: number | null;
         };
         /** PlanFix */
         PlanFix: {
@@ -443,6 +607,18 @@ export interface components {
              * @enum {string}
              */
             env: "missing" | "outdated" | "ready";
+            /**
+             * State
+             * @default stopped
+             * @enum {string}
+             */
+            state: "starting" | "running" | "stopping" | "stopped" | "failed";
+            /** Port */
+            port?: number | null;
+            /** Pid */
+            pid?: number | null;
+            /** State Error */
+            state_error?: string | null;
             /** Error */
             error?: string | null;
         };
@@ -788,6 +964,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+        };
+    };
+    start_project_api_v1_projects__project_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_project_api_v1_projects__project_id__restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_project_api_v1_projects__project_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instance_api_v1_projects__project_id__instance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_logs_api_v1_projects__project_id__logs_get: {
+        parameters: {
+            query?: {
+                since?: number;
+                level?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_gitignore_api_v1_projects__project_id__gitignore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitignoreIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

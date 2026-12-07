@@ -1,11 +1,13 @@
 """Registered projects: the rows in state.db plus what each project.toml says (spec: Local API, GET /projects)."""
 
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
 from odoodeck import envs
+from odoodeck.runner import InstanceInfo, State
 from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import Edition
 
@@ -19,10 +21,23 @@ class ProjectOut(BaseModel):
     http_port: int | None
     needs_setup: bool
     env: envs.EnvState = "missing"
+    state: State = "stopped"
+    port: int | None = None
+    pid: int | None = None
+    state_error: str | None = None
     error: str | None = None
 
 
-def list_projects(conn: sqlite3.Connection) -> list[ProjectOut]:
+def list_projects(conn: sqlite3.Connection, instance: Callable[[int], InstanceInfo] | None = None) -> list[ProjectOut]:
+    out = _list(conn)
+    if instance:
+        for p in out:
+            info = instance(p.id)
+            p.state, p.port, p.pid, p.state_error = info.state, info.http_port, info.pid, info.error
+    return out
+
+
+def _list(conn: sqlite3.Connection) -> list[ProjectOut]:
     out: list[ProjectOut] = []
     for row in conn.execute("SELECT id, toml_path, http_port FROM projects ORDER BY id"):
         path = Path(row["toml_path"])

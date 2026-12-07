@@ -2,6 +2,8 @@
 
 import json
 import secrets
+import time
+import webbrowser
 from contextlib import closing
 from pathlib import Path
 from typing import Annotated
@@ -10,7 +12,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, credentials, envs, health, ports, projects, settings, state, workspace
+from odoodeck import __version__, client, credentials, envs, health, ports, projects, settings, state, workspace
 from odoodeck.workspace import odoo_conf, project_toml
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
@@ -143,6 +145,154 @@ def conf_cmd(project: Annotated[str, typer.Argument(help="Project id, name or pr
         toml = project_toml.read(path)
         http, gevent = ports.resolve(conn, row["id"], toml.server.http_port, toml.server.gevent_port, check_free=False)
     typer.echo(odoo_conf.build(path, toml, http, gevent).text(masked=True), nl=False)
+
+
+def _core() -> client.Core:
+    try:
+        return client.Core()
+    except client.CoreNotRunning as exc:
+        console.print("[red]OdooDeck is not running.[/] Open the app first; instances run inside it.")
+        raise typer.Exit(1) from exc
+
+
+def _project_id(ref: str) -> int:
+    with closing(state.connect()) as conn:
+        try:
+            path = projects.find(conn, ref)
+        except projects.ProjectNotFound as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+        return int(conn.execute("SELECT id FROM projects WHERE toml_path = ?", (str(path),)).fetchone()["id"])
+
+
+def _fail(exc: client.ApiError) -> typer.Exit:
+    detail = exc.body.get("detail")
+    console.print(f"[red]{exc}[/]" + (f" {detail}" if detail else ""))
+    return typer.Exit(1)
+
+
+def _start(project: str, action: str) -> None:
+    core, pid = _core(), _project_id(project)
+    while True:
+        try:
+            job = core.call("POST", f"/projects/{pid}/{action}")
+            break
+        except client.ApiError as exc:
+            if exc.code != "GITIGNORE_DECISION":
+                raise _fail(exc) from exc
+            console.print(exc.body.get("detail", ""))
+            add = typer.confirm("Add .odoodeck/ to that repo's .gitignore?", default=True)
+            core.call("POST", f"/projects/{pid}/gitignore", {"decision": "add" if add else "skip"})
+    message = None
+    while job["state"] not in ("done", "failed", "cancelled"):
+        if job.get("message") and job["message"] != message:
+            message = job["message"]
+            console.print(f"  [dim]{message}[/]")
+        time.sleep(0.3)
+        job = core.call("GET", f"/jobs/{job['id']}")
+    if job["state"] != "done":
+        console.print(f"[red]{job.get('error') or 'The start failed'}[/]")
+        raise typer.Exit(1)
+    deadline = time.monotonic() + 125
+    while time.monotonic() < deadline:
+        inst = core.call("GET", f"/projects/{pid}/instance")
+        if inst["state"] == "running":
+            console.print(f"[green]Running[/] on http://localhost:{inst['http_port']} (PID {inst['pid']})")
+            return
+        if inst["state"] in ("failed", "stopped"):
+            console.print(f"[red]{inst.get('error') or 'Odoo stopped'}[/] See: odoodeck logs {project}")
+            raise typer.Exit(1)
+        time.sleep(0.5)
+
+
+ProjectArg = Annotated[str, typer.Argument(help="Project id, name or project.toml path")]
+
+
+@app.command("start")
+def start_cmd(project: ProjectArg) -> None:
+    """Start a project's Odoo (syncs its environment first when needed)."""
+    _start(project, "start")
+
+
+@app.command("restart")
+def restart_cmd(project: ProjectArg) -> None:
+    """Stop, then start a project's Odoo."""
+    _start(project, "restart")
+
+
+@app.command("stop")
+def stop_cmd(project: ProjectArg) -> None:
+    """Stop a project's Odoo: CTRL_BREAK, then the whole process tree after 10 s."""
+    core, pid = _core(), _project_id(project)
+    try:
+        core.call("POST", f"/projects/{pid}/stop")
+    except client.ApiError as exc:
+        raise _fail(exc) from exc
+    for _ in range(40):
+        if core.call("GET", f"/projects/{pid}/instance")["state"] in ("stopped", "failed"):
+            console.print("Stopped")
+            return
+        time.sleep(0.5)
+    console.print("[yellow]Still stopping[/]")
+
+
+LEVEL_STYLE = {"DEBUG": "dim", "INFO": "", "WARNING": "yellow", "ERROR": "red", "CRITICAL": "bold red"}
+
+
+@app.command("logs")
+def logs_cmd(
+    project: ProjectArg,
+    follow: Annotated[bool, typer.Option("-f", "--follow", help="Keep printing new entries")] = False,
+    level: Annotated[str | None, typer.Option("--level", help="Only this level and above")] = None,
+) -> None:
+    """Show (or follow) a project's log."""
+    core, pid = _core(), _project_id(project)
+    since = 0
+    query = f"&level={level}" if level else ""
+    while True:
+        for e in core.call("GET", f"/projects/{pid}/logs?since={since}{query}"):
+            since = max(since, e["seq"])
+            style = LEVEL_STYLE.get(e["level"], "")
+            text = f"{e['time'] or ''} {e['level']} {e['logger'] or ''}: {e['message']}".strip()
+            console.print(f"[{style}]{text}[/]" if style else text, markup=bool(style), highlight=False)
+        if not follow:
+            return
+        time.sleep(0.5)
+
+
+@app.command("open")
+def open_cmd(project: ProjectArg) -> None:
+    """Open the running instance in the browser."""
+    core, pid = _core(), _project_id(project)
+    inst = core.call("GET", f"/projects/{pid}/instance")
+    if inst["state"] != "running":
+        console.print(f"[red]Not running[/] ({inst['state']})")
+        raise typer.Exit(1)
+    webbrowser.open(f"http://localhost:{inst['http_port']}")
+
+
+project_app = typer.Typer(no_args_is_help=True, help="Projects.")
+app.add_typer(project_app, name="project")
+
+
+@project_app.command("list")
+def project_list(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+    """Projects, state, ports."""
+    try:
+        rows = client.Core().call("GET", "/projects")
+    except client.CoreNotRunning:
+        with closing(state.connect()) as conn:
+            rows = [p.model_dump() for p in projects.list_projects(conn)]
+    if as_json:
+        typer.echo(json.dumps(rows, indent=2))
+        return
+    table = Table(header_style="bold")
+    for col in ("Id", "Project", "Version", "State", "Port", "Env"):
+        table.add_column(col)
+    for p in rows:
+        port = p.get("port") or p.get("http_port") or ""
+        table.add_row(str(p["id"]), p["name"], f"{p['odoo_version']} {p['edition']}", p["state"], str(port), p["env"])
+    console.print(table)
 
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}

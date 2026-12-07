@@ -4,6 +4,7 @@ import asyncio
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager, closing
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,9 +15,10 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, credentials, envs, health, projects, settings, state, workspace
+from odoodeck import __version__, credentials, envs, gitignore, health, projects, settings, state, workspace
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
+from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
@@ -48,6 +50,7 @@ class JobOut(BaseModel):
     progress: float
     message: str | None = None
     error: str | None = None
+    error_code: str | None = None
     created_at: str
     finished_at: str | None = None
 
@@ -67,6 +70,33 @@ class CredentialsIn(BaseModel):
     pg_user: str | None = None
     pg_password: str | None = None
     master_password: str | None = None
+
+
+class InstanceOut(BaseModel):
+    project_id: int
+    state: State
+    pid: int | None = None
+    http_port: int | None = None
+    gevent_port: int | None = None
+    started_at: str | None = None
+    error_code: str | None = None
+    error: str | None = None
+
+
+class LogEntryOut(BaseModel):
+    seq: int
+    level: str
+    message: str
+    time: str | None = None
+    pid: int | None = None
+    db: str | None = None
+    logger: str | None = None
+    file: str | None = None
+    line: int | None = None
+
+
+class GitignoreIn(BaseModel):
+    decision: Literal["add", "skip"]
 
 
 class SyncIn(BaseModel):
@@ -129,9 +159,15 @@ def problem_response(err: ProblemError) -> JSONResponse:
 
 
 def create_app(
-    token: str, bus: EventBus, jobs: JobManager, allowed_hosts: Iterable[str], extra_origins: Iterable[str] = ()
+    token: str,
+    bus: EventBus,
+    jobs: JobManager,
+    allowed_hosts: Iterable[str],
+    extra_origins: Iterable[str] = (),
+    runner: Runner | None = None,
 ) -> FastAPI:
     hosts = set(allowed_hosts)
+    run = runner or Runner(bus)
     origins = [*TAURI_ORIGINS, *extra_origins]
     expected = f"Bearer {token}"
 
@@ -139,6 +175,7 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         bus.bind_loop(asyncio.get_running_loop())
         yield
+        run.stop_all()
         jobs.shutdown()
 
     app = FastAPI(
@@ -255,7 +292,71 @@ def create_app(
     @v1.get("/projects")
     def list_projects() -> list[projects.ProjectOut]:
         with closing(state.connect()) as conn:
-            return projects.list_projects(conn)
+            return projects.list_projects(conn, run.info)
+
+    def project_file(project_id: int) -> Path:
+        with closing(state.connect()) as conn:
+            path = projects.toml_of(conn, project_id)
+        if path is None:
+            raise ProblemError(404, "PROJECT_NOT_FOUND", f"No project {project_id}")
+        return path
+
+    def start_job(project_id: int, restart: bool = False) -> JobOut:
+        path = project_file(project_id)
+        repo = gitignore.needs_decision(path.parent)
+        if repo is not None:
+            raise ProblemError(
+                409,
+                "GITIGNORE_DECISION",
+                "Add .odoodeck/ to this repo's .gitignore?",
+                f"{repo} is a git repository. OdooDeck writes odoo.conf (with passwords) and logs to .odoodeck/.",
+                fix={"action": "gitignore", "label": "Add .odoodeck/ to .gitignore"},
+            )
+        if not restart and run.info(project_id).state in ("starting", "running", "stopping"):
+            raise ProblemError(409, "ALREADY_RUNNING", "The project is already running")
+
+        def work(ctx: JobContext) -> InstanceInfo:
+            if restart:
+                ctx.progress(0.05, "Stopping")
+                run.stop(project_id, wait=True)
+            try:
+                return run.start(project_id, path, lambda f, m: ctx.progress(f, m))
+            except RunnerError as exc:
+                raise JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title, exc.code) from exc
+
+        job = jobs.submit("instance.restart" if restart else "instance.start", work)
+        return JobOut.model_validate(job.to_dict())
+
+    @v1.post("/projects/{project_id}/start", status_code=202)
+    def start_project(project_id: int) -> JobOut:
+        """Sync the env if needed, resolve ports, write odoo.conf and spawn Odoo (job)."""
+        return start_job(project_id)
+
+    @v1.post("/projects/{project_id}/restart", status_code=202)
+    def restart_project(project_id: int) -> JobOut:
+        return start_job(project_id, restart=True)
+
+    @v1.post("/projects/{project_id}/stop")
+    def stop_project(project_id: int) -> InstanceOut:
+        project_file(project_id)
+        return InstanceOut.model_validate(asdict(run.stop(project_id)))
+
+    @v1.get("/projects/{project_id}/instance")
+    def get_instance(project_id: int) -> InstanceOut:
+        project_file(project_id)
+        return InstanceOut.model_validate(asdict(run.info(project_id)))
+
+    @v1.get("/projects/{project_id}/logs")
+    def get_logs(project_id: int, since: int = 0, level: str | None = None, q: str | None = None) -> list[LogEntryOut]:
+        """Buffered log entries after `since` (a seq); `level` keeps that level and above."""
+        project_file(project_id)
+        return [LogEntryOut.model_validate(entry_dict(e)) for e in run.logs(project_id, since, level, q)]
+
+    @v1.post("/projects/{project_id}/gitignore")
+    def decide_gitignore(project_id: int, body: GitignoreIn) -> dict[str, str]:
+        """Answer once per repo: add .odoodeck/ to its .gitignore, or leave the file alone."""
+        gitignore.decide(project_file(project_id).parent, body.decision)
+        return {"decision": body.decision}
 
     @v1.post("/projects/{project_id}/env/sync", status_code=202)
     def env_sync(project_id: int, body: SyncIn | None = None) -> JobOut:

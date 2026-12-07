@@ -34,6 +34,7 @@ class Job:
     progress: float = 0.0
     message: str | None = None
     error: str | None = None
+    error_code: str | None = None
     created_at: str = field(default_factory=_now)
     finished_at: str | None = None
     result: Any = field(default=None, repr=False)
@@ -50,7 +51,12 @@ class JobCancelled(Exception):
 
 
 class JobError(Exception):
-    """A failure with a message written for the user: shown without the exception type or traceback."""
+    """A failure with a message written for the user: shown without the exception type or traceback.
+    `code` is the stable error code the GUI picks a fix by."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class JobContext:
@@ -120,7 +126,7 @@ class JobManager:
         except JobCancelled:
             self._finish(job, JobState.CANCELLED, "job.failed")
         except JobError as exc:
-            job.error = str(exc)
+            job.error, job.error_code = str(exc), exc.code
             self._finish(job, JobState.FAILED, "job.failed")
         except Exception as exc:  # noqa: BLE001 - a job failure must never crash the core
             job.error = f"{type(exc).__name__}: {exc}"
