@@ -1,4 +1,7 @@
+import sys
 from pathlib import Path
+
+import pytest
 
 from odoodeck import health
 from odoodeck.health import Status
@@ -104,3 +107,75 @@ def test_run_does_not_share_the_core_stdin(monkeypatch):
     monkeypatch.setattr(health.subprocess, "run", fake_run)
     assert health.Probe().run(["git", "--version"]) == (0, "out")
     assert seen["stdin"] is health.subprocess.DEVNULL
+
+
+class WingetProbe(FakeProbe):
+    def __init__(self, lines, code, winget="winget.exe"):
+        super().__init__(which={"winget": winget} if winget else {})
+        self.lines, self.code, self.args, self.refreshed = lines, code, None, False
+
+    def run_lines(self, args, on_line):
+        self.args = args
+        for line in self.lines:
+            on_line(line)
+        return self.code
+
+    def refresh_path(self):
+        self.refreshed = True
+
+
+def test_install_package_reports_progress_and_refreshes_path():
+    p = WingetProbe(["  -  ", "Found Git [Git.Git]", "  ██████  10.0 MB / 60.0 MB", "Successfully installed"], 0)
+    seen = []
+    assert health.install_package(p, "Git.Git", lambda f, m: seen.append((f, m))) == "Successfully installed"
+    assert p.args[:4] == ["winget.exe", "install", "--id", "Git.Git"]
+    assert "--silent" in p.args
+    assert [m for _, m in seen][1:] == ["Found Git [Git.Git]", "Successfully installed"]
+    assert p.refreshed
+
+
+def test_install_package_treats_already_installed_as_done():
+    assert health.install_package(WingetProbe(["No newer package versions"], 0x8A15002B), "Git.Git", lambda f, m: None)
+
+
+def test_install_package_failure_and_missing_winget():
+    with pytest.raises(health.FixError) as err:
+        health.install_package(WingetProbe(["Installer failed"], 1), "Git.Git", lambda f, m: None)
+    assert err.value.code == "WINGET_FAILED"
+    assert "Installer failed" in err.value.detail
+    with pytest.raises(health.FixError) as err:
+        health.install_package(WingetProbe([], 0, winget=None), "Git.Git", lambda f, m: None)
+    assert err.value.code == "WINGET_MISSING"
+
+
+def test_postgres_installs_interactively():
+    assert "--interactive" in health.winget_args("PostgreSQL.PostgreSQL.16")
+
+
+def pg_bin(folder, tools=health.PG_TOOLS):
+    folder.mkdir(parents=True)
+    for tool in tools:
+        (folder / f"{tool}.exe").write_text("")
+    return str(folder)
+
+
+def test_saved_pg_bin_wins_and_is_validated(tmp_path):
+    saved = pg_bin(tmp_path / "custom")
+    assert health.find_pg_bin(FakeProbe(), saved) == saved
+    assert health.validate_pg_bin(saved) == saved
+    with pytest.raises(health.FixError) as err:
+        health.validate_pg_bin(pg_bin(tmp_path / "half", ("psql",)))
+    assert err.value.code == "PG_TOOLS_MISSING"
+    with pytest.raises(health.FixError):
+        health.validate_pg_bin(str(tmp_path / "nope"))
+
+
+def test_run_check_by_id():
+    assert health.run_check("postgres", FakeProbe(port=False)).status == Status.ERROR
+    assert health.run_check("nope", FakeProbe()) is None
+
+
+def test_run_lines_splits_progress_bars():
+    seen = []
+    code = health.Probe().run_lines([sys.executable, "-c", r"print('10%', end='\r'); print('done')"], seen.append)
+    assert (code, [s for s in seen if s]) == (0, ["10%", "done"])

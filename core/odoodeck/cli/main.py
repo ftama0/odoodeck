@@ -10,7 +10,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, health, state, workspace
+from odoodeck import __version__, health, settings, state, workspace
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
 console = Console()
@@ -24,20 +24,58 @@ def version() -> None:
     console.print(f"OdooDeck {__version__}")
 
 
+def _print_health(results: list[health.CheckResult]) -> None:
+    table = Table(show_header=True, header_style="bold")
+    for col in ("Check", "Status", "Detail", "Fix"):
+        table.add_column(col)
+    for r in results:
+        fix = (r.fix.command or r.fix.label) if r.fix else ""
+        table.add_row(r.label, f"[{STATUS_STYLE[r.status]}]{r.status}[/]", r.detail, fix)
+    console.print(table)
+
+
+def _run_fix(result: health.CheckResult, probe: health.Probe) -> None:
+    fix = result.fix
+    assert fix is not None
+    if fix.action == "pick_folder":
+        folder = typer.prompt(f"{result.label}: PostgreSQL bin folder (empty to skip)", default="", show_default=False)
+        if folder:
+            settings.put(settings.PG_BIN, health.validate_pg_bin(folder))
+            console.print(f"Saved {folder}")
+        return
+    what = f"run {fix.command}" if fix.action == "winget" else fix.label.lower()
+    if not typer.confirm(f"{result.label}: {what}?", default=False):
+        return
+    if fix.action == "open_services":
+        probe.open("services.msc")
+    else:
+        console.print(health.install_package(probe, fix.package or "", lambda _f, line: console.print(f"  {line}")))
+
+
 @app.command("health")
-def health_cmd(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+def health_cmd(
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
+    fix: Annotated[bool, typer.Option("--fix", help="Offer to run each fix, then check again")] = False,
+) -> None:
     """Check PostgreSQL, git, wkhtmltopdf, uv, long paths and disk space."""
-    results = health.run_all()
-    if as_json:
+    probe = health.Probe()
+    results = health.run_all(probe, pg_bin=settings.get(settings.PG_BIN))
+    if as_json and not fix:
         typer.echo(json.dumps([r.to_dict() for r in results], indent=2))
     else:
-        table = Table(show_header=True, header_style="bold")
-        for col in ("Check", "Status", "Detail", "Fix"):
-            table.add_column(col)
-        for r in results:
-            fix = (r.fix.command or r.fix.label) if r.fix else ""
-            table.add_row(r.label, f"[{STATUS_STYLE[r.status]}]{r.status}[/]", r.detail, fix)
-        console.print(table)
+        _print_health(results)
+    if fix:
+        todo = [r for r in results if r.status != health.Status.OK and r.fix and r.fix.action in health.RUNNABLE]
+        if not todo:
+            console.print("Nothing OdooDeck can fix here.")
+        for r in todo:
+            try:
+                _run_fix(r, probe)
+            except health.FixError as exc:
+                console.print(f"[red]{exc.title}[/] {exc.detail or ''}")
+        if todo:
+            results = health.run_all(probe, pg_bin=settings.get(settings.PG_BIN))
+            _print_health(results)
     if any(r.status == health.Status.ERROR for r in results):
         raise typer.Exit(1)
 

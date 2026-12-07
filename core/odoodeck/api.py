@@ -14,9 +14,9 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, health, projects, state, workspace
+from odoodeck import __version__, health, projects, settings, state, workspace
 from odoodeck.events import EventBus
-from odoodeck.jobs import JobManager, JobState
+from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
@@ -52,6 +52,11 @@ class JobOut(BaseModel):
     finished_at: str | None = None
 
 
+class FixIn(BaseModel):
+    check_id: str
+    path: str | None = None
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -67,6 +72,13 @@ def _folder(path: str) -> Path:
     if not folder.is_absolute() or not folder.is_dir():
         raise ProblemError(422, "FOLDER_NOT_FOUND", "Choose an existing folder", detail=path)
     return folder
+
+
+def _install(package: str, ctx: JobContext) -> str:
+    try:
+        return health.install_package(health.Probe(), package, lambda f, m: ctx.progress(f, m))
+    except health.FixError as exc:
+        raise JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title) from exc
 
 
 class ProblemError(Exception):
@@ -145,7 +157,31 @@ def create_app(
 
     @v1.get("/health")
     def get_health() -> HealthOut:
-        return HealthOut.model_validate({"version": __version__, "checks": [c.to_dict() for c in health.run_all()]})
+        checks = health.run_all(pg_bin=settings.get(settings.PG_BIN))
+        return HealthOut.model_validate({"version": __version__, "checks": [c.to_dict() for c in checks]})
+
+    @v1.post("/health/fix", status_code=202)
+    def health_fix(body: FixIn) -> JobOut:
+        """Run the fix of one check. The core reads the fix from the check itself, never from the request."""
+        result = health.run_check(body.check_id, pg_bin=settings.get(settings.PG_BIN))
+        if result is None:
+            raise ProblemError(404, "CHECK_NOT_FOUND", f"No check {body.check_id}")
+        fix = result.fix
+        if fix is None or fix.action not in health.RUNNABLE:
+            raise ProblemError(409, "NO_FIX", "This check has no fix OdooDeck can run")
+        if fix.action == "pick_folder":
+            try:
+                folder = health.validate_pg_bin(body.path or "")
+            except health.FixError as exc:
+                raise ProblemError(422, exc.code, exc.title, exc.detail) from exc
+            settings.put(settings.PG_BIN, folder)
+            job = jobs.submit("health.fix", lambda ctx: f"Using {folder}")
+        elif fix.action == "open_services":
+            job = jobs.submit("health.fix", lambda ctx: health.Probe().open("services.msc"))
+        else:
+            package = fix.package or ""
+            job = jobs.submit("health.fix", lambda ctx: _install(package, ctx))
+        return JobOut.model_validate(job.to_dict())
 
     @v1.get("/jobs/{job_id}")
     def get_job(job_id: str) -> JobOut:

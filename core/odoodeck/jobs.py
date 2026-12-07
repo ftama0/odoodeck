@@ -49,6 +49,10 @@ class JobCancelled(Exception):
     pass
 
 
+class JobError(Exception):
+    """A failure with a message written for the user: shown without the exception type or traceback."""
+
+
 class JobContext:
     def __init__(self, manager: "JobManager", job: Job) -> None:
         self._manager = manager
@@ -115,6 +119,9 @@ class JobManager:
             result = fn(ctx)
         except JobCancelled:
             self._finish(job, JobState.CANCELLED, "job.failed")
+        except JobError as exc:
+            job.error = str(exc)
+            self._finish(job, JobState.FAILED, "job.failed")
         except Exception as exc:  # noqa: BLE001 - a job failure must never crash the core
             job.error = f"{type(exc).__name__}: {exc}"
             job.message = traceback.format_exc(limit=5)

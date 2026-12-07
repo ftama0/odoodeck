@@ -16,7 +16,7 @@ def ctx(monkeypatch):
     monkeypatch.setattr(
         health,
         "run_all",
-        lambda: [
+        lambda **_: [
             health.CheckResult("git", "Git", health.Status.OK, "git version 2.52"),
         ],
     )

@@ -23,6 +23,45 @@
         }
       }
     },
+    "/api/v1/health/fix": {
+      "post": {
+        "summary": "Health Fix",
+        "description": "Run the fix of one check. The core reads the fix from the check itself, never from the request.",
+        "operationId": "health_fix_api_v1_health_fix_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "summary": "Get Job",
@@ -430,6 +469,30 @@
           "path"
         ],
         "title": "EnterpriseFound"
+      },
+      "FixIn": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id"
+        ],
+        "title": "FixIn"
       },
       "FixOut": {
         "properties": {
