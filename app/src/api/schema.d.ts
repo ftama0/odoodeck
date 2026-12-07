@@ -41,6 +41,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Credentials
+         * @description Which secrets are saved; the secrets themselves are never returned.
+         */
+        get: operations["get_credentials_api_v1_settings_credentials_get"];
+        /** Put Credentials */
+        put: operations["put_credentials_api_v1_settings_credentials_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -195,6 +216,11 @@ export interface components {
             registered_versions: number;
             /** Registered Projects */
             registered_projects: number;
+            /**
+             * Secrets Saved
+             * @description Credential Manager entries filled from the imported confs (names only)
+             */
+            secrets_saved?: string[];
         };
         /** CheckOut */
         CheckOut: {
@@ -223,6 +249,24 @@ export interface components {
             addons_path?: string[];
             /** Data Dir */
             data_dir?: string | null;
+        };
+        /** CredentialsIn */
+        CredentialsIn: {
+            /** Pg User */
+            pg_user?: string | null;
+            /** Pg Password */
+            pg_password?: string | null;
+            /** Master Password */
+            master_password?: string | null;
+        };
+        /** CredentialsOut */
+        CredentialsOut: {
+            /** Pg User */
+            pg_user: string;
+            /** Pg Password Saved */
+            pg_password_saved: boolean;
+            /** Master Password Saved */
+            master_password_saved: boolean;
         };
         /** EnterpriseFound */
         EnterpriseFound: {
@@ -567,6 +611,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_credentials_api_v1_settings_credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsOut"];
+                };
+            };
+        };
+    };
+    put_credentials_api_v1_settings_credentials_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsOut"];
                 };
             };
             /** @description Validation Error */

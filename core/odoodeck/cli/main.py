@@ -10,7 +10,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, envs, health, projects, settings, state, workspace
+from odoodeck import __version__, credentials, envs, health, ports, projects, settings, state, workspace
+from odoodeck.workspace import odoo_conf, project_toml
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
 console = Console()
@@ -103,6 +104,45 @@ def env_sync(
         raise typer.Exit(1) from exc
     verb = "Created" if result.created else "Synced"
     console.print(f"{verb} {result.venv} (Python {result.python}, {len(result.requirements)} requirement files)")
+
+
+@app.command("credentials")
+def credentials_cmd(
+    pg_user: Annotated[str | None, typer.Option("--pg-user", help="Database user projects use by default")] = None,
+) -> None:
+    """Save the PostgreSQL and Odoo master passwords in Windows Credential Manager."""
+    if pg_user:
+        settings.put(credentials.PG_USER, pg_user)
+    user = credentials.default_pg_user()
+    pg = typer.prompt(
+        f"PostgreSQL password for {user} (empty keeps it)", default="", hide_input=True, show_default=False
+    )
+    master = typer.prompt("Odoo master password (empty keeps it)", default="", hide_input=True, show_default=False)
+    try:
+        if pg:
+            credentials.set_pg_password(user, pg)
+        if master:
+            credentials.set_master_password(master)
+    except credentials.CredentialsError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1) from exc
+    saved = {"PostgreSQL": credentials.pg_password(user), "master": credentials.master_password()}
+    console.print(", ".join(f"{k} password {'saved' if v else 'not set'}" for k, v in saved.items()))
+
+
+@app.command("conf")
+def conf_cmd(project: Annotated[str, typer.Argument(help="Project id, name or project.toml path")]) -> None:
+    """Print the odoo.conf a start would generate, secrets masked."""
+    with closing(state.connect()) as conn:
+        try:
+            path = projects.find(conn, project)
+        except projects.ProjectNotFound as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+        row = conn.execute("SELECT id FROM projects WHERE toml_path = ?", (str(path),)).fetchone()
+        toml = project_toml.read(path)
+        http, gevent = ports.resolve(conn, row["id"], toml.server.http_port, toml.server.gevent_port, check_free=False)
+    typer.echo(odoo_conf.build(path, toml, http, gevent).text(masked=True), nl=False)
 
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}

@@ -131,3 +131,6 @@ class ApplyResult(BaseModel):
     skipped: list[str] = Field(description="Project ids not written, with the reason")
     registered_versions: int
     registered_projects: int
+    secrets_saved: list[str] = Field(
+        default_factory=list, description="Credential Manager entries filled from the imported confs (names only)"
+    )

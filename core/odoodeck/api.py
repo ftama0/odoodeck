@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, envs, health, projects, settings, state, workspace
+from odoodeck import __version__, credentials, envs, health, projects, settings, state, workspace
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.workspace.models import ApplyResult, ImportPlan
@@ -55,6 +55,18 @@ class JobOut(BaseModel):
 class FixIn(BaseModel):
     check_id: str
     path: str | None = None
+
+
+class CredentialsOut(BaseModel):
+    pg_user: str
+    pg_password_saved: bool
+    master_password_saved: bool
+
+
+class CredentialsIn(BaseModel):
+    pg_user: str | None = None
+    pg_password: str | None = None
+    master_password: str | None = None
 
 
 class SyncIn(BaseModel):
@@ -193,6 +205,29 @@ def create_app(
             package = fix.package or ""
             job = jobs.submit("health.fix", lambda ctx: _install(package, ctx))
         return JobOut.model_validate(job.to_dict())
+
+    @v1.get("/settings/credentials")
+    def get_credentials() -> CredentialsOut:
+        """Which secrets are saved; the secrets themselves are never returned."""
+        user = credentials.default_pg_user()
+        return CredentialsOut(
+            pg_user=user,
+            pg_password_saved=credentials.pg_password(user) is not None,
+            master_password_saved=credentials.master_password() is not None,
+        )
+
+    @v1.put("/settings/credentials")
+    def put_credentials(body: CredentialsIn) -> CredentialsOut:
+        try:
+            if body.pg_user:
+                settings.put(credentials.PG_USER, body.pg_user)
+            if body.pg_password:
+                credentials.set_pg_password(credentials.default_pg_user(), body.pg_password)
+            if body.master_password:
+                credentials.set_master_password(body.master_password)
+        except credentials.CredentialsError as exc:
+            raise ProblemError(500, "CREDENTIALS_FAILED", "The secret could not be saved", str(exc)) from exc
+        return get_credentials()
 
     @v1.get("/jobs/{job_id}")
     def get_job(job_id: str) -> JobOut:

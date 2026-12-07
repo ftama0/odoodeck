@@ -62,6 +62,61 @@
         }
       }
     },
+    "/api/v1/settings/credentials": {
+      "get": {
+        "summary": "Get Credentials",
+        "description": "Which secrets are saved; the secrets themselves are never returned.",
+        "operationId": "get_credentials_api_v1_settings_credentials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Put Credentials",
+        "operationId": "put_credentials_api_v1_settings_credentials_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "summary": "Get Job",
@@ -396,6 +451,14 @@
           "registered_projects": {
             "type": "integer",
             "title": "Registered Projects"
+          },
+          "secrets_saved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secrets Saved",
+            "description": "Credential Manager entries filled from the imported confs (names only)"
           }
         },
         "type": "object",
@@ -502,6 +565,68 @@
           "path"
         ],
         "title": "ConfFound"
+      },
+      "CredentialsIn": {
+        "properties": {
+          "pg_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg User"
+          },
+          "pg_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Password"
+          },
+          "master_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Password"
+          }
+        },
+        "type": "object",
+        "title": "CredentialsIn"
+      },
+      "CredentialsOut": {
+        "properties": {
+          "pg_user": {
+            "type": "string",
+            "title": "Pg User"
+          },
+          "pg_password_saved": {
+            "type": "boolean",
+            "title": "Pg Password Saved"
+          },
+          "master_password_saved": {
+            "type": "boolean",
+            "title": "Master Password Saved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pg_user",
+          "pg_password_saved",
+          "master_password_saved"
+        ],
+        "title": "CredentialsOut"
       },
       "EnterpriseFound": {
         "properties": {

@@ -5,7 +5,8 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from odoodeck.workspace import project_toml
+from odoodeck import credentials, settings
+from odoodeck.workspace import odoo_files, project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 
@@ -78,6 +79,7 @@ def apply(
                 ),
             )
     return ApplyResult(
+        secrets_saved=_save_secrets(p.conf_path for p in selected if p.conf_path),
         written=written,
         skipped=skipped,
         registered_versions=len(used_versions),
@@ -87,3 +89,26 @@ def apply(
 
 def _python(plan: ImportPlan, venv_path: str | None) -> str | None:
     return next((v.python for v in plan.venvs if v.path == venv_path), None)
+
+
+def _save_secrets(conf_paths: Iterable[str]) -> list[str]:
+    """Copy db_password (per db_user) and admin_passwd from the imported confs into Credential Manager, when
+    nothing is stored there yet. The confs themselves are left untouched."""
+    saved: list[str] = []
+    for conf_path in dict.fromkeys(conf_paths):
+        conf = odoo_files.read_conf(Path(conf_path))
+        if conf is None:
+            continue
+        user = conf.str_option("db_user")
+        password = conf.str_option("db_password")
+        if user and not settings.get(credentials.PG_USER):
+            settings.put(credentials.PG_USER, user)
+        user = user or credentials.default_pg_user()
+        if password and credentials.pg_password(user) is None:
+            credentials.set_pg_password(user, password)
+            saved.append(f"postgres/{user}")
+        master = conf.str_option("admin_passwd")
+        if master and credentials.master_password() is None:
+            credentials.set_master_password(master)
+            saved.append("odoo-master")
+    return saved
