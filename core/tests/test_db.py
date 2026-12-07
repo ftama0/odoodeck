@@ -1,8 +1,11 @@
-"""Databases (T-13). Tests marked `pg` need a server: ODOODECK_TEST_PG=host:port:user:password (CI starts one).
+"""Databases (T-13) and snapshots (T-14).
+
+Tests marked `pg` need a server: ODOODECK_TEST_PG=host:port:user:password (CI starts one).
 
 They only ever create and drop databases named odoodeck_scratch_*.
 """
 
+import json
 import os
 import sys
 import uuid
@@ -17,6 +20,7 @@ from typer.testing import CliRunner
 from odoodeck import credentials, db, settings, state
 from odoodeck.api import create_app
 from odoodeck.cli.main import app as cli
+from odoodeck.db import snapshots
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobManager
 from odoodeck.runner import InstanceInfo
@@ -255,3 +259,117 @@ def test_wrong_password_is_named(pg):
     with pytest.raises(db.DbError) as err:
         db.connect(db.Server(pg.host, pg.port, pg.user, "definitely-wrong"))
     assert err.value.code == "PG_AUTH_FAILED"
+
+
+# --- snapshots (T-14) ----------------------------------------------------------------------------------
+
+
+def test_api_snapshot_of_a_running_database_needs_force(tmp_path):
+    register(make_project(tmp_path, "itr_dev"))
+    with client_with(BusyRunner()) as c:
+        r = c.post("/api/v1/databases/itr_dev/snapshots", json={}, headers=AUTH)
+    assert (r.status_code, r.json()["code"]) == (409, "DB_IN_USE")
+    assert r.json()["fix"]["action"] == "force"
+
+
+def test_api_rollback_of_an_unknown_snapshot_is_404(tmp_path):
+    register(make_project(tmp_path, "itr_dev"))
+    with client_with() as c:
+        assert c.get("/api/v1/databases/itr_dev/snapshots", headers=AUTH).json() == []
+        r = c.post("/api/v1/databases/itr_dev/snapshots/99/rollback", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (404, "SNAPSHOT_NOT_FOUND")
+        r = c.delete("/api/v1/databases/itr_dev/snapshots/99", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (404, "SNAPSHOT_NOT_FOUND")
+
+
+def test_cli_snapshot_and_rollback_refuse_a_database_in_use(tmp_path):
+    pid = register(make_project(tmp_path, "itr_dev"))
+    set_state(pid, "running")
+    result = CliRunner().invoke(cli, ["db", "snapshot", "itr_dev"])
+    assert result.exit_code == 3 and "--force" in result.output
+    result = CliRunner().invoke(cli, ["db", "rollback", "itr_dev", "1", "--yes"])
+    assert result.exit_code == 1 and "Stop it first" in result.output
+
+
+def rows(srv: db.Server, name: str) -> list[str]:
+    with db.connect(srv, name) as conn:
+        return [r[0] for r in conn.execute("SELECT name FROM ir_module_module ORDER BY name")]
+
+
+@pg_only
+def test_snapshot_rollback_and_delete(pg, scratch, fake_odoo, tmp_path):
+    name = scratch()
+    project_file = make_project(tmp_path, name)
+    register(project_file)
+    db.create(pg, name, fake_odoo, tmp_path, 18, lambda f, m: None)
+    data_dir = project_file.parent / "data"
+    store = data_dir / "filestore" / name
+    touch(store / "ab" / "kept", "before")
+
+    snap = snapshots.take(pg, name, data_dir, lambda f, m: None, "before sale")
+    assert (snap.label, snap.source, snap.has_filestore) == ("before sale", "manual", True)
+    assert snap.size > 0 and snap.snapshot_db.startswith(name)
+    with closing(state.connect()) as conn:
+        listed = {d.name: d for d in db.list_databases(pg, conn)}
+        assert [s.id for s in snapshots.list_snapshots(conn, name, data_dir)] == [snap.id]
+    assert listed[name].snapshots == 1 and snap.snapshot_db not in listed
+
+    # change both halves, then roll back
+    with db.connect(pg, name) as conn:
+        conn.execute("INSERT INTO ir_module_module VALUES ('sale', 'installed', '18.0.1.0')")
+    touch(store / "ab" / "kept", "after")
+    touch(store / "cd" / "new", "x")
+    assert rows(pg, name) == ["base", "sale"]
+
+    steps: list[str] = []
+    snapshots.rollback(pg, name, snap.id, data_dir, lambda f, m: steps.append(m))
+    assert rows(pg, name) == ["base"]
+    assert (store / "ab" / "kept").read_text() == "before" and not (store / "cd").exists()
+    assert steps[-1] == "Rolled back"
+    assert not (data_dir / "filestore" / f"{name}__snap_undo").exists()
+    with db.connect(pg) as conn:
+        assert not db.exists(conn, f"{name}__snap_undo") and db.exists(conn, snap.snapshot_db)
+
+    # a second roll back from the same snapshot works too
+    snapshots.rollback(pg, name, snap.id, data_dir, lambda f, m: None)
+    assert rows(pg, name) == ["base"]
+
+    snapshots.delete(pg, name, snap.id, data_dir)
+    with db.connect(pg) as conn:
+        assert not db.exists(conn, snap.snapshot_db)
+    assert not snapshots.copy_dir(data_dir, snap.id).exists()
+    with closing(state.connect()) as conn:
+        assert snapshots.list_snapshots(conn, name, data_dir) == []
+
+
+@pg_only
+def test_snapshot_of_a_missing_database_leaves_nothing(pg, scratch, tmp_path):
+    name = scratch()
+    with pytest.raises(db.DbError) as err:
+        snapshots.take(pg, name, tmp_path, lambda f, m: None)
+    assert err.value.code == "DB_NOT_FOUND"
+    with closing(state.connect()) as conn:
+        assert snapshots.list_snapshots(conn, name, tmp_path) == []
+
+
+@pg_only
+def test_cli_snapshot_list_and_drop_removes_snapshots(pg, scratch, fake_odoo, tmp_path):
+    name = scratch()
+    project_file = make_project(tmp_path, name)
+    register(project_file)
+    db.create(pg, name, fake_odoo, tmp_path, 18, lambda f, m: None)
+    touch(project_file.parent / "data" / "filestore" / name / "ab" / "f", "x")
+
+    result = CliRunner().invoke(cli, ["db", "snapshot", name, "-m", "first"])
+    assert result.exit_code == 0, result.output
+    result = CliRunner().invoke(cli, ["db", "snapshots", name, "--json"])
+    (snap,) = json.loads(result.output)
+    assert snap["label"] == "first"
+    result = CliRunner().invoke(cli, ["db", "rollback", name, str(snap["id"]), "--yes"])
+    assert result.exit_code == 0, result.output
+
+    result = CliRunner().invoke(cli, ["db", "drop", name, "--yes"])
+    assert result.exit_code == 0, result.output
+    with db.connect(pg) as conn:
+        assert not db.exists(conn, snap["snapshot_db"])
+    assert not (project_file.parent / "data" / "snapshots" / str(snap["id"])).exists()

@@ -13,6 +13,7 @@ from rich.console import Console
 from rich.table import Table
 
 from odoodeck import __version__, client, credentials, db, envs, health, ports, projects, settings, state, workspace
+from odoodeck.db import snapshots
 from odoodeck.runner import RunnerError, prepare
 from odoodeck.workspace import odoo_conf, project_toml
 
@@ -379,10 +380,95 @@ def db_drop(
             console.print("Not dropped")
             raise typer.Exit(1)
         try:
-            db.drop(db.server(conn), name, db.filestore(name, link))
+            srv = db.server(conn)
+            snapshots.delete_all(srv, name, db.data_dir(link))
+            db.drop(srv, name, db.filestore(name, link))
         except db.DbError as exc:
             raise _db_fail(exc) from exc
     console.print(f"Dropped {name}")
+
+
+def _show(_f: float, message: str) -> None:
+    console.print(f"  [dim]{message}[/]", highlight=False)
+
+
+@db_app.command("snapshot")
+def db_snapshot(
+    name: Annotated[str, typer.Argument(help="Database to snapshot")],
+    label: Annotated[str | None, typer.Option("--label", "-m", help="What the snapshot is for")] = None,
+    force: Annotated[bool, typer.Option("--force", help="End a running instance's connections")] = False,
+) -> None:
+    """Snapshot a database and its filestore."""
+    with closing(state.connect()) as conn:
+        busy = db.in_use_by(conn, name)
+        if busy and not force:
+            console.print(
+                f"[red]{busy.name} is running on {name}.[/] A snapshot ends its connections; add --force to go on."
+            )
+            raise typer.Exit(3)
+        folder = db.data_dir(db.links(conn).get(name))
+    try:
+        snap = snapshots.take(db.server(), name, folder, _show, label)
+    except db.DbError as exc:
+        raise _db_fail(exc) from exc
+    console.print(f"[green]Snapshot {snap.id} of {name}[/] ({_size(snap.size)})")
+
+
+@db_app.command("snapshots")
+def db_snapshots(
+    name: Annotated[str, typer.Argument(help="Database")],
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False,
+) -> None:
+    """Snapshots of a database, newest first."""
+    with closing(state.connect()) as conn:
+        rows = snapshots.list_snapshots(conn, name, db.data_dir(db.links(conn).get(name)))
+    if as_json:
+        typer.echo(json.dumps([r.model_dump() for r in rows], indent=2))
+        return
+    table = Table(header_style="bold")
+    for col in ("Id", "Taken", "Label", "Source", "Size"):
+        table.add_column(col)
+    for r in rows:
+        table.add_row(str(r.id), r.created_at, r.label or "", r.source, _size(r.size))
+    console.print(table)
+
+
+@db_app.command("rollback")
+def db_rollback(
+    name: Annotated[str, typer.Argument(help="Database to roll back")],
+    snapshot_id: Annotated[int, typer.Argument(help="Snapshot id (see db snapshots)")],
+    yes: Annotated[bool, typer.Option("--yes", help="Don't ask")] = False,
+) -> None:
+    """Put a database and its filestore back as they were at a snapshot. Changes since are lost."""
+    with closing(state.connect()) as conn:
+        busy = db.in_use_by(conn, name)
+        if busy:
+            console.print(f"[red]{busy.name} is running on {name}.[/] Stop it first: odoodeck stop {busy.name}")
+            raise typer.Exit(1)
+        folder = db.data_dir(db.links(conn).get(name))
+    if not yes and not typer.confirm(f"Roll {name} back to snapshot {snapshot_id}? Changes since are lost"):
+        console.print("Not rolled back")
+        raise typer.Exit(1)
+    try:
+        snapshots.rollback(db.server(), name, snapshot_id, folder, _show)
+    except db.DbError as exc:
+        raise _db_fail(exc) from exc
+    console.print(f"[green]Rolled {name} back to snapshot {snapshot_id}[/]")
+
+
+@db_app.command("snapshot-drop")
+def db_snapshot_drop(
+    name: Annotated[str, typer.Argument(help="Database")],
+    snapshot_id: Annotated[int, typer.Argument(help="Snapshot id")],
+) -> None:
+    """Delete one snapshot."""
+    with closing(state.connect()) as conn:
+        folder = db.data_dir(db.links(conn).get(name))
+    try:
+        snapshots.delete(db.server(), name, snapshot_id, folder)
+    except db.DbError as exc:
+        raise _db_fail(exc) from exc
+    console.print(f"Deleted snapshot {snapshot_id}")
 
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}

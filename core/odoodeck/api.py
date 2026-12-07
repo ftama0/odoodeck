@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
 from odoodeck import __version__, credentials, db, envs, gitignore, health, projects, settings, state, workspace
+from odoodeck.db import snapshots
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
@@ -103,6 +104,11 @@ class SyncIn(BaseModel):
     recreate: bool = False
 
 
+class SnapshotIn(BaseModel):
+    label: str | None = None
+    force: bool = False  # end the running instance's connections instead of refusing
+
+
 class DatabaseIn(BaseModel):
     name: str
     project_id: int
@@ -147,6 +153,8 @@ DB_STATUS = {
     "DB_NOT_FOUND": 404,
     "DB_EXISTS": 409,
     "DB_IN_USE": 409,
+    "DB_BUSY": 409,
+    "SNAPSHOT_NOT_FOUND": 404,
 }
 
 
@@ -433,10 +441,88 @@ def create_app(
             if link and run.info(link.project_id).state in ("starting", "running", "stopping"):
                 raise ProblemError(409, "DB_IN_USE", f"{link.name} is running on {name}", "Stop it first.")
             try:
-                db.drop(db.server(conn), name, db.filestore(name, link))
+                srv = db.server(conn)
+                snapshots.delete_all(srv, name, db.data_dir(link))
+                db.drop(srv, name, db.filestore(name, link))
             except db.DbError as exc:
                 raise db_problem(exc) from exc
         return {"dropped": name}
+
+    def running_link(name: str) -> db.Link | None:
+        with closing(state.connect()) as conn:
+            link = db.links(conn).get(name)
+        return link if link and run.info(link.project_id).state in ("starting", "running", "stopping") else None
+
+    @v1.get("/databases/{name}/snapshots")
+    def list_snapshots(name: str) -> list[snapshots.SnapshotOut]:
+        with closing(state.connect()) as conn:
+            return snapshots.list_snapshots(conn, name, db.data_dir(db.links(conn).get(name)))
+
+    @v1.post("/databases/{name}/snapshots", status_code=202)
+    def take_snapshot(name: str, body: SnapshotIn | None = None) -> JobOut:
+        """Copy the database (as a template) and its filestore (job). A running instance's connections are
+        ended only when `force` says the user agreed."""
+        body = body or SnapshotIn()
+        busy = running_link(name)
+        if busy and not body.force:
+            raise ProblemError(
+                409,
+                "DB_IN_USE",
+                f"{busy.name} is running on {name}",
+                "A snapshot ends its database connections; Odoo reconnects on the next request.",
+                fix={"action": "force", "label": "End connections and snapshot"},
+            )
+        with closing(state.connect()) as conn:
+            folder = db.data_dir(db.links(conn).get(name))
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                return snapshots.take(db.server(), name, folder, ctx.progress, body.label).model_dump()
+            except db.DbError as exc:
+                raise job_error(exc) from exc
+
+        return JobOut.model_validate(jobs.submit("db.snapshot", work).to_dict())
+
+    @v1.post("/databases/{name}/snapshots/{snapshot_id}/rollback", status_code=202)
+    def rollback_snapshot(name: str, snapshot_id: int) -> JobOut:
+        """Put the database and filestore back as they were (job). A running instance is stopped first and
+        started again after."""
+        with closing(state.connect()) as conn:
+            link = db.links(conn).get(name)
+            if snapshot_id not in {s.id for s in snapshots.list_snapshots(conn, name, db.data_dir(link))}:
+                raise ProblemError(404, "SNAPSHOT_NOT_FOUND", f"No snapshot {snapshot_id} of {name}")
+            toml = projects.toml_of(conn, link.project_id) if link else None
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            restart = bool(link and toml and run.info(link.project_id).state in ("starting", "running"))
+            try:
+                if restart and link:
+                    ctx.progress(0.05, f"Stopping {link.name}")
+                    run.stop(link.project_id, wait=True)
+                try:
+                    snapshots.rollback(
+                        db.server(), name, snapshot_id, db.data_dir(link), lambda f, m: ctx.progress(f * 0.9, m)
+                    )
+                finally:
+                    # A failed roll back leaves the database as it was, so the instance comes back either way.
+                    if restart and link and toml:
+                        ctx.progress(0.95, f"Starting {link.name}")
+                        run.start(link.project_id, toml, lambda f, m: None)
+            except (db.DbError, RunnerError, envs.EnvError) as exc:
+                raise job_error(exc) from exc
+            return {"name": name, "snapshot_id": snapshot_id, "restarted": restart}
+
+        return JobOut.model_validate(jobs.submit("db.rollback", work).to_dict())
+
+    @v1.delete("/databases/{name}/snapshots/{snapshot_id}")
+    def delete_snapshot(name: str, snapshot_id: int) -> dict[str, int]:
+        with closing(state.connect()) as conn:
+            link = db.links(conn).get(name)
+            try:
+                snapshots.delete(db.server(conn), name, snapshot_id, db.data_dir(link))
+            except db.DbError as exc:
+                raise db_problem(exc) from exc
+        return {"deleted": snapshot_id}
 
     @v1.post("/projects/{project_id}/env/sync", status_code=202)
     def env_sync(project_id: int, body: SyncIn | None = None) -> JobOut:

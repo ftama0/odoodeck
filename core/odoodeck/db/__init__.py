@@ -121,8 +121,12 @@ def links(conn: sqlite3.Connection) -> dict[str, Link]:
     return out
 
 
+def data_dir(link: Link | None) -> Path:
+    return link.data_dir if link else odoo_conf.default_data_dir()
+
+
 def filestore(name: str, link: Link | None) -> Path:
-    return (link.data_dir if link else odoo_conf.default_data_dir()) / "filestore" / name
+    return data_dir(link) / "filestore" / name
 
 
 def active_projects(conn: sqlite3.Connection) -> set[int]:
@@ -150,6 +154,7 @@ class DatabaseOut(BaseModel):
     project_version: str | None = None
     mismatch: bool = False
     in_use: bool = False
+    snapshots: int = 0
 
 
 def tree_size(path: Path) -> int:
@@ -197,6 +202,7 @@ def list_databases(srv: Server, conn: sqlite3.Connection) -> list[DatabaseOut]:
             "ORDER BY datname"
         ).fetchall()
     linked, active = links(conn), active_projects(conn)
+    counts = {r[0]: r[1] for r in conn.execute("SELECT db_name, COUNT(*) FROM snapshots GROUP BY db_name")}
     out: list[DatabaseOut] = []
     for name, size in rows:
         if name in PROTECTED or SNAP_MARK in name:
@@ -216,6 +222,7 @@ def list_databases(srv: Server, conn: sqlite3.Connection) -> list[DatabaseOut]:
                 project_version=link.version if link else None,
                 mismatch=bool(link and version and version != link.version),
                 in_use=bool(link and link.project_id in active),
+                snapshots=counts.get(name, 0),
             )
         )
     return out
@@ -268,11 +275,16 @@ def create(
     progress(1.0, f"Created {name}")
 
 
-def _drop(pg: psycopg.Connection, name: str) -> None:
+def terminate(pg: psycopg.Connection, name: str) -> None:
+    """End every other session on the database (Odoo reconnects on its next request)."""
     pg.execute(
         "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
         (name,),
     )
+
+
+def _drop(pg: psycopg.Connection, name: str) -> None:
+    terminate(pg, name)
     pg.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(name)))
 
 
