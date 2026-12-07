@@ -85,3 +85,16 @@ def test_cli_env_sync_by_name(tmp_path):
     assert result.exit_code == 0, result.output
     assert "Created" in result.output
     assert CliRunner().invoke(cli, ["env", "sync", "nope"]).exit_code == 2
+
+
+def test_project_detail(client, tmp_path):
+    pid = register(make_project(tmp_path, 17))
+    body = client.get(f"/api/v1/projects/{pid}", headers=AUTH).json()
+    assert body["python"] == "3.11"
+    assert [(a["kind"], a["exists"]) for a in body["addons_path"]] == [
+        ("core", True),
+        ("core", True),
+        ("project", True),
+    ]
+    assert body["folder"].endswith("proj")
+    assert client.get("/api/v1/projects/99", headers=AUTH).json()["code"] == "PROJECT_NOT_FOUND"

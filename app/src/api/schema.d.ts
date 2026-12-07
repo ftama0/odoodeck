@@ -130,6 +130,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project
+         * @description The folder, database, Python series and addons path of one project.
+         */
+        get: operations["get_project_api_v1_projects__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/start": {
         parameters: {
             query?: never;
@@ -299,6 +319,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddonsFolder */
+        AddonsFolder: {
+            /** Path */
+            path: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "core" | "enterprise" | "project";
+            /** Exists */
+            exists: boolean;
+        };
         /** ApplyIn */
         ApplyIn: {
             /** Path */
@@ -533,6 +565,20 @@ export interface components {
              */
             subjects?: string[];
             fix?: components["schemas"]["PlanFix"] | null;
+        };
+        /**
+         * ProjectDetail
+         * @description What the project screen shows beyond the list row (spec: GUI, project workspace).
+         */
+        ProjectDetail: {
+            /** Folder */
+            folder: string;
+            /** Database */
+            database: string | null;
+            /** Python */
+            python: string;
+            /** Addons Path */
+            addons_path: components["schemas"]["AddonsFolder"][];
         };
         /** ProjectFound */
         ProjectFound: {
@@ -964,6 +1010,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+        };
+    };
+    get_project_api_v1_projects__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

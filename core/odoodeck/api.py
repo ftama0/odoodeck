@@ -327,6 +327,15 @@ def create_app(
         job = jobs.submit("instance.restart" if restart else "instance.start", work)
         return JobOut.model_validate(job.to_dict())
 
+    @v1.get("/projects/{project_id}")
+    def get_project(project_id: int) -> projects.ProjectDetail:
+        """The folder, database, Python series and addons path of one project."""
+        path = project_file(project_id)
+        try:
+            return projects.detail(path)
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
     @v1.post("/projects/{project_id}/start", status_code=202)
     def start_project(project_id: int) -> JobOut:
         """Sync the env if needed, resolve ports, write odoo.conf and spawn Odoo (job)."""

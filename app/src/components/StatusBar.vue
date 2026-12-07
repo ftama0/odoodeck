@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { coreStatus } from "../core";
-import { useHealth } from "../queries";
+import { useHealth, useProjects } from "../queries";
 import StatusDot from "./ui/StatusDot.vue";
 
 const health = useHealth();
+const projects = useProjects();
+const running = computed(() => (projects.data.value ?? []).filter((p) => p.state === "running"));
+const instances = computed(() => {
+  const n = running.value.length;
+  return {
+    text: n === 0 ? "No instances running" : n === 1 ? "1 instance running" : `${n} instances running`,
+    title: running.value.map((p) => `${p.name} · localhost:${p.port}`).join("\n"),
+  };
+});
 const postgres = computed(() => health.data.value?.checks.find((c) => c.id === "postgres"));
 const core = computed(() => {
   const s = coreStatus.value;
@@ -18,6 +27,9 @@ const core = computed(() => {
   <footer class="statusbar">
     <span class="cell"><StatusDot :status="core.dot" />{{ core.text }}</span>
     <span v-if="postgres" class="cell"><StatusDot :status="postgres.status" />{{ postgres.label }} · {{ postgres.detail }}</span>
+    <span class="cell" :title="instances.title">
+      <StatusDot :status="running.length ? 'ok' : 'idle'" />{{ instances.text }}
+    </span>
     <span class="grow" />
     <span>OdooDeck {{ health.data.value?.version ?? "" }}</span>
   </footer>

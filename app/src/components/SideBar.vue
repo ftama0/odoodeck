@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import { Activity, Database, Layers, Plus, Settings2 } from "lucide-vue-next";
 import { computed } from "vue";
+import { useRoute } from "vue-router";
+import type { ProjectOut } from "../live";
 import { useHealth, useProjects } from "../queries";
 import StatusDot from "./ui/StatusDot.vue";
 
 const health = useHealth();
 const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.status !== "ok").length ?? 0);
 
+const route = useRoute();
 const projects = useProjects();
+
+function dot(p: ProjectOut): "ok" | "warning" | "error" | "idle" | "busy" {
+  if (p.error || p.state === "failed") return "error";
+  if (p.state === "running") return "ok";
+  if (p.state === "starting" || p.state === "stopping") return "busy";
+  return p.needs_setup ? "warning" : "idle";
+}
 // Grouped by version and edition, newest version first (mockup: Sidebar).
 const groups = computed(() => {
   const byKey = new Map<string, NonNullable<typeof projects.data.value>>();
@@ -46,13 +56,21 @@ const groups = computed(() => {
       <div v-else class="list">
         <template v-for="group in groups" :key="group.label">
           <div class="group">{{ group.label }}</div>
-          <div v-for="p in group.items" :key="p.id" class="item project" :title="p.error ?? p.toml_path">
-            <StatusDot :status="p.error ? 'error' : p.needs_setup ? 'warning' : 'idle'" />
+          <RouterLink
+            v-for="p in group.items"
+            :key="p.id"
+            :to="`/projects/${p.id}`"
+            class="item project"
+            :class="{ active: route.params.id === String(p.id) }"
+            :title="p.error ?? p.state_error ?? p.toml_path"
+          >
+            <StatusDot :status="dot(p)" />
             <span class="grow name">{{ p.name }}</span>
             <span v-if="p.error" class="flag flag--err">missing</span>
+            <span v-else-if="p.state === 'failed'" class="flag flag--err">failed</span>
+            <span v-else-if="p.state === 'running' && p.port" class="port mono">:{{ p.port }}</span>
             <span v-else-if="p.needs_setup" class="flag">setup</span>
-            <span v-else-if="p.http_port" class="port mono">:{{ p.http_port }}</span>
-          </div>
+          </RouterLink>
         </template>
       </div>
     </section>
@@ -133,7 +151,7 @@ const groups = computed(() => {
   color: var(--text-muted);
 }
 .project {
-  cursor: default;
+  font-weight: 500;
 }
 .name {
   overflow: hidden;

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/vue-query";
-import { computed } from "vue";
+import { computed, type Ref } from "vue";
 import { api, requireApi } from "./core";
 
 /** The plain-language message of a problem+json error from the core. */
@@ -31,6 +31,35 @@ export function useProjects() {
     queryFn: async () => {
       const { data, error } = await requireApi().GET("/api/v1/projects");
       if (error || !data) throw new Error(problemMessage(error, "The project list did not load"));
+      return data;
+    },
+  });
+}
+
+export function useProjectDetail(id: Ref<number>) {
+  return useQuery({
+    queryKey: ["project", id],
+    enabled: computed(() => api.value !== null),
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/projects/{project_id}", {
+        params: { path: { project_id: id.value } },
+      });
+      if (error || !data) throw new Error(problemMessage(error, "The project did not load"));
+      return data;
+    },
+  });
+}
+
+export function useInstance(id: Ref<number>) {
+  return useQuery({
+    queryKey: ["instance", id],
+    enabled: computed(() => api.value !== null),
+    staleTime: Infinity, // kept current by instance.state events
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/projects/{project_id}/instance", {
+        params: { path: { project_id: id.value } },
+      });
+      if (error || !data) throw new Error(problemMessage(error, "The instance state did not load"));
       return data;
     },
   });

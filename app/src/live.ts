@@ -1,0 +1,32 @@
+// Core events into caches and stores, so no screen polls (spec: GUI, State).
+import type { QueryClient } from "@tanstack/vue-query";
+import type { components } from "./api/schema";
+import { onEvent } from "./events";
+import { type LogEntry, useLogs } from "./stores/logs";
+
+export type ProjectOut = components["schemas"]["ProjectOut"];
+export type InstanceOut = components["schemas"]["InstanceOut"];
+
+export function connectLive(queryClient: QueryClient) {
+  const logs = useLogs();
+  onEvent((event) => {
+    if (event.type === "instance.state") {
+      const info = event.data as InstanceOut;
+      logs.onState(info.project_id, info.state);
+      queryClient.setQueryData<InstanceOut>(["instance", info.project_id], info);
+      queryClient.setQueryData<ProjectOut[]>(["projects"], (list) =>
+        list?.map((p) =>
+          p.id === info.project_id
+            ? { ...p, state: info.state, port: info.http_port ?? null, pid: info.pid ?? null, state_error: info.error ?? null }
+            : p,
+        ),
+      );
+    } else if (event.type === "instance.log") {
+      const { project_id, entries } = event.data as { project_id: number; entries: LogEntry[] };
+      logs.upsert(project_id, entries);
+    } else if (event.type === "job.done" || event.type === "job.failed") {
+      // A sync or start may have changed the env state shown in the project list.
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    }
+  });
+}

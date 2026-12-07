@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const model = defineModel<string>({ required: true });
-defineProps<{ tabs: { id: string; label: string; count?: number }[] }>();
+defineProps<{ tabs: { id: string; label: string; count?: number; disabled?: string }[] }>();
 </script>
 
 <template>
@@ -13,6 +13,8 @@ defineProps<{ tabs: { id: string; label: string; count?: number }[] }>();
       class="tab"
       :class="{ active: model === tab.id }"
       :aria-selected="model === tab.id"
+      :disabled="!!tab.disabled"
+      :title="tab.disabled"
       @click="model = tab.id"
     >
       {{ tab.label }}<span v-if="tab.count !== undefined" class="count">{{ tab.count }}</span>
@@ -39,6 +41,10 @@ defineProps<{ tabs: { id: string; label: string; count?: number }[] }>();
   color: var(--text-3);
   font-weight: 500;
   cursor: pointer;
+}
+.tab:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .tab.active {
   border-bottom-color: var(--accent);

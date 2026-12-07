@@ -255,6 +255,46 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}": {
+      "get": {
+        "summary": "Get Project",
+        "description": "The folder, database, Python series and addons path of one project.",
+        "operationId": "get_project_api_v1_projects__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/start": {
       "post": {
         "summary": "Start Project",
@@ -691,6 +731,34 @@
   },
   "components": {
     "schemas": {
+      "AddonsFolder": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "core",
+              "enterprise",
+              "project"
+            ],
+            "title": "Kind"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "exists"
+        ],
+        "title": "AddonsFolder"
+      },
       "ApplyIn": {
         "properties": {
           "path": {
@@ -1449,6 +1517,45 @@
           "message"
         ],
         "title": "PlanIssue"
+      },
+      "ProjectDetail": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database"
+          },
+          "python": {
+            "type": "string",
+            "title": "Python"
+          },
+          "addons_path": {
+            "items": {
+              "$ref": "#/components/schemas/AddonsFolder"
+            },
+            "type": "array",
+            "title": "Addons Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "database",
+          "python",
+          "addons_path"
+        ],
+        "title": "ProjectDetail",
+        "description": "What the project screen shows beyond the list row (spec: GUI, project workspace)."
       },
       "ProjectFound": {
         "properties": {
