@@ -261,6 +261,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Databases
+         * @description All databases with size, Odoo version, filestore and the project that uses each.
+         */
+        get: operations["list_databases_api_v1_databases_get"];
+        put?: never;
+        /**
+         * Create Database
+         * @description Create a database with the project's Odoo: `-i base --stop-after-init` (job).
+         */
+        post: operations["create_database_api_v1_databases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/databases/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Drop Database
+         * @description Drop a database and its filestore. `confirm` must repeat the name.
+         */
+        delete: operations["drop_database_api_v1_databases__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/env/sync": {
         parameters: {
             query?: never;
@@ -410,6 +454,55 @@ export interface components {
             pg_password_saved: boolean;
             /** Master Password Saved */
             master_password_saved: boolean;
+        };
+        /** DatabaseIn */
+        DatabaseIn: {
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
+            /**
+             * Link
+             * @default true
+             */
+            link: boolean;
+        };
+        /** DatabaseOut */
+        DatabaseOut: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Odoo Version */
+            odoo_version?: string | null;
+            /** Filestore */
+            filestore: string;
+            /**
+             * Filestore Size
+             * @default 0
+             */
+            filestore_size: number;
+            /** Project Id */
+            project_id?: number | null;
+            /** Project Name */
+            project_name?: string | null;
+            /** Project Version */
+            project_version?: string | null;
+            /**
+             * Mismatch
+             * @default false
+             */
+            mismatch: boolean;
+            /**
+             * In Use
+             * @default false
+             */
+            in_use: boolean;
         };
         /** EnterpriseFound */
         EnterpriseFound: {
@@ -1218,6 +1311,94 @@ export interface operations {
                 "application/json": components["schemas"]["GitignoreIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_databases_api_v1_databases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatabaseOut"][];
+                };
+            };
+        };
+    };
+    create_database_api_v1_databases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatabaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drop_database_api_v1_databases__name__delete: {
+        parameters: {
+            query?: {
+                confirm?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

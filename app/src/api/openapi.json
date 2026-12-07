@@ -592,6 +592,120 @@
         }
       }
     },
+    "/api/v1/databases": {
+      "get": {
+        "summary": "List Databases",
+        "description": "All databases with size, Odoo version, filestore and the project that uses each.",
+        "operationId": "list_databases_api_v1_databases_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DatabaseOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Databases Api V1 Databases Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Database",
+        "description": "Create a database with the project's Odoo: `-i base --stop-after-init` (job).",
+        "operationId": "create_database_api_v1_databases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/databases/{name}": {
+      "delete": {
+        "summary": "Drop Database",
+        "description": "Drop a database and its filestore. `confirm` must repeat the name.",
+        "operationId": "drop_database_api_v1_databases__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Confirm"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Drop Database Api V1 Databases  Name  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/env/sync": {
       "post": {
         "summary": "Env Sync",
@@ -992,6 +1106,116 @@
           "master_password_saved"
         ],
         "title": "CredentialsOut"
+      },
+      "DatabaseIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo",
+            "default": false
+          },
+          "link": {
+            "type": "boolean",
+            "title": "Link",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "project_id"
+        ],
+        "title": "DatabaseIn"
+      },
+      "DatabaseOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "odoo_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odoo Version"
+          },
+          "filestore": {
+            "type": "string",
+            "title": "Filestore"
+          },
+          "filestore_size": {
+            "type": "integer",
+            "title": "Filestore Size",
+            "default": 0
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "project_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Version"
+          },
+          "mismatch": {
+            "type": "boolean",
+            "title": "Mismatch",
+            "default": false
+          },
+          "in_use": {
+            "type": "boolean",
+            "title": "In Use",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "filestore"
+        ],
+        "title": "DatabaseOut"
       },
       "EnterpriseFound": {
         "properties": {

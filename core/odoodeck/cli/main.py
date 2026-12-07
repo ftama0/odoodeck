@@ -12,7 +12,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, client, credentials, envs, health, ports, projects, settings, state, workspace
+from odoodeck import __version__, client, credentials, db, envs, health, ports, projects, settings, state, workspace
+from odoodeck.runner import RunnerError, prepare
 from odoodeck.workspace import odoo_conf, project_toml
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
@@ -293,6 +294,95 @@ def project_list(as_json: Annotated[bool, typer.Option("--json", help="Machine-r
         port = p.get("port") or p.get("http_port") or ""
         table.add_row(str(p["id"]), p["name"], f"{p['odoo_version']} {p['edition']}", p["state"], str(port), p["env"])
     console.print(table)
+
+
+db_app = typer.Typer(no_args_is_help=True, help="PostgreSQL databases.")
+app.add_typer(db_app, name="db")
+
+
+def _size(n: int) -> str:
+    size = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{n} B"
+
+
+def _db_fail(exc: db.DbError | RunnerError | envs.EnvError) -> typer.Exit:
+    console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+    return typer.Exit(1)
+
+
+@db_app.command("list")
+def db_list(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+    """Databases with size, Odoo version, filestore and project."""
+    with closing(state.connect()) as conn:
+        try:
+            rows = db.list_databases(db.server(conn), conn)
+        except db.DbError as exc:
+            raise _db_fail(exc) from exc
+    if as_json:
+        typer.echo(json.dumps([r.model_dump() for r in rows], indent=2))
+        return
+    table = Table(header_style="bold")
+    for col in ("Database", "Size", "Odoo", "Filestore", "Project"):
+        table.add_column(col)
+    for r in rows:
+        project = r.project_name or ""
+        if r.mismatch:
+            project += f" [yellow](project is {r.project_version})[/]"
+        if r.in_use:
+            project += " [green]running[/]"
+        table.add_row(r.name, _size(r.size), r.odoo_version or "-", _size(r.filestore_size), project)
+    console.print(table)
+
+
+@db_app.command("create")
+def db_create(
+    name: Annotated[str, typer.Argument(help="New database name")],
+    project: Annotated[str, typer.Option("--project", "-p", help="Project whose Odoo creates it")],
+    demo: Annotated[bool, typer.Option("--demo", help="Load demo data")] = False,
+    link: Annotated[bool, typer.Option("--link/--no-link", help="Name it in project.toml if unset")] = True,
+) -> None:
+    """Create a database with a project's Odoo (installs base)."""
+    pid = _project_id(project)
+    with closing(state.connect()) as conn:
+        path = projects.toml_of(conn, pid)
+    assert path is not None
+
+    def show(_f: float, message: str) -> None:
+        console.print(f"  [dim]{message}[/]", highlight=False)
+
+    try:
+        cmd = prepare(pid, path, show, check_free=False)
+        db.create(db.server(), name, cmd.args, cmd.cwd, cmd.major, show, demo)
+    except (db.DbError, RunnerError, envs.EnvError) as exc:
+        raise _db_fail(exc) from exc
+    linked = link and db.link_project(path, name)
+    console.print(f"[green]Created {name}[/]" + (f", linked to {project}" if linked else ""))
+
+
+@db_app.command("drop")
+def db_drop(
+    name: Annotated[str, typer.Argument(help="Database to drop")],
+    yes: Annotated[bool, typer.Option("--yes", help="Skip typing the name to confirm")] = False,
+) -> None:
+    """Drop a database and its filestore. This cannot be undone."""
+    with closing(state.connect()) as conn:
+        busy = db.in_use_by(conn, name)
+        if busy:
+            console.print(f"[red]{busy.name} is running on {name}.[/] Stop it first: odoodeck stop {busy.name}")
+            raise typer.Exit(1)
+        link = db.links(conn).get(name)
+        if not yes and typer.prompt(f"Type {name} to drop it and its filestore") != name:
+            console.print("Not dropped")
+            raise typer.Exit(1)
+        try:
+            db.drop(db.server(conn), name, db.filestore(name, link))
+        except db.DbError as exc:
+            raise _db_fail(exc) from exc
+    console.print(f"Dropped {name}")
 
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}

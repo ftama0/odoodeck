@@ -15,10 +15,10 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, credentials, envs, gitignore, health, projects, settings, state, workspace
+from odoodeck import __version__, credentials, db, envs, gitignore, health, projects, settings, state, workspace
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
-from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict
+from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
@@ -103,6 +103,13 @@ class SyncIn(BaseModel):
     recreate: bool = False
 
 
+class DatabaseIn(BaseModel):
+    name: str
+    project_id: int
+    demo: bool = False
+    link: bool = True  # name it in project.toml when the project has no database yet
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -132,6 +139,24 @@ def _env_sync(path: Path, recreate: bool, ctx: JobContext) -> envs.SyncResult:
         return envs.sync(path, lambda f, m: ctx.progress(f, m), recreate)
     except envs.EnvError as exc:
         raise JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title) from exc
+
+
+DB_STATUS = {
+    "PG_UNREACHABLE": 503,
+    "PG_AUTH_FAILED": 502,
+    "DB_NOT_FOUND": 404,
+    "DB_EXISTS": 409,
+    "DB_IN_USE": 409,
+}
+
+
+def db_problem(exc: db.DbError) -> "ProblemError":
+    fix = {"action": "credentials", "label": "Save the PostgreSQL password"} if exc.code == "PG_AUTH_FAILED" else None
+    return ProblemError(DB_STATUS.get(exc.code, 422), exc.code, exc.title, exc.detail, fix)
+
+
+def job_error(exc: db.DbError | RunnerError | envs.EnvError) -> JobError:
+    return JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title, exc.code)
 
 
 class ProblemError(Exception):
@@ -366,6 +391,52 @@ def create_app(
         """Answer once per repo: add .odoodeck/ to its .gitignore, or leave the file alone."""
         gitignore.decide(project_file(project_id).parent, body.decision)
         return {"decision": body.decision}
+
+    # --- databases (spec: Local API, /databases) ------------------------------------------------------
+
+    @v1.get("/databases")
+    def list_databases() -> list[db.DatabaseOut]:
+        """All databases with size, Odoo version, filestore and the project that uses each."""
+        with closing(state.connect()) as conn:
+            try:
+                return db.list_databases(db.server(conn), conn)
+            except db.DbError as exc:
+                raise db_problem(exc) from exc
+
+    @v1.post("/databases", status_code=202)
+    def create_database(body: DatabaseIn) -> JobOut:
+        """Create a database with the project's Odoo: `-i base --stop-after-init` (job)."""
+        path = project_file(body.project_id)
+        try:
+            db.check_name(body.name)
+        except db.DbError as exc:
+            raise db_problem(exc) from exc
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                cmd = prepare(body.project_id, path, lambda f, m: ctx.progress(f * 0.3, m), check_free=False)
+                db.create(db.server(), body.name, cmd.args, cmd.cwd, cmd.major, ctx.progress, body.demo)
+            except (db.DbError, RunnerError, envs.EnvError) as exc:
+                raise job_error(exc) from exc
+            linked = body.link and db.link_project(path, body.name)
+            return {"name": body.name, "linked": linked}
+
+        return JobOut.model_validate(jobs.submit("db.create", work).to_dict())
+
+    @v1.delete("/databases/{name}")
+    def drop_database(name: str, confirm: str = "") -> dict[str, str]:
+        """Drop a database and its filestore. `confirm` must repeat the name."""
+        if confirm != name:
+            raise ProblemError(422, "CONFIRM_MISMATCH", "Type the database name to confirm", f"Expected {name}")
+        with closing(state.connect()) as conn:
+            link = db.links(conn).get(name)
+            if link and run.info(link.project_id).state in ("starting", "running", "stopping"):
+                raise ProblemError(409, "DB_IN_USE", f"{link.name} is running on {name}", "Stop it first.")
+            try:
+                db.drop(db.server(conn), name, db.filestore(name, link))
+            except db.DbError as exc:
+                raise db_problem(exc) from exc
+        return {"dropped": name}
 
     @v1.post("/projects/{project_id}/env/sync", status_code=202)
     def env_sync(project_id: int, body: SyncIn | None = None) -> JobOut:

@@ -27,6 +27,7 @@ from odoodeck import envs, ports, state
 from odoodeck.events import EventBus
 from odoodeck.runner.logparse import LogEntry, LogParser
 from odoodeck.workspace import odoo_conf, odoo_files, project_toml
+from odoodeck.workspace.models import ProjectToml
 
 State = Literal["starting", "running", "stopping", "stopped", "failed"]
 ACTIVE: tuple[State, ...] = ("starting", "running", "stopping")
@@ -141,35 +142,11 @@ class Runner:
         return inst.info
 
     def _prepare_and_spawn(self, inst: Instance, progress: Callable[[float, str], None]) -> None:
-        env_state = envs.status(inst.project_file)
-        if env_state != "ready":
-            progress(0.1, "Creating the Python environment" if env_state == "missing" else "Syncing requirements")
-            envs.sync(inst.project_file, lambda f, m: progress(0.1 + f * 0.6, m))
-        project = project_toml.read(inst.project_file)
-        odoo = project_toml.resolve(inst.project_file, project.paths.odoo)
-        release = odoo_files.read_release(odoo / "odoo" / "release.py")
-        odoo_bin = odoo / "odoo-bin"
-        if release is None or not odoo_bin.is_file():
-            raise RunnerError("ODOO_SOURCE_MISSING", "The Odoo source folder was not found", str(odoo))
-
-        progress(0.75, "Choosing ports")
-        try:
-            with closing(self._connect()) as conn:
-                http, gevent = ports.resolve(
-                    conn, inst.project_id, project.server.http_port, project.server.gevent_port
-                )
-        except ports.PortInUse as exc:
-            owner = f"used by {exc.owner}" if exc.owner else "in use"
-            raise RunnerError("PORT_IN_USE", f"Port {exc.port} is {owner}") from exc
-        except ports.NoFreePort as exc:
-            raise RunnerError("NO_FREE_PORT", str(exc)) from exc
-
-        progress(0.8, "Writing odoo.conf")
-        conf = odoo_conf.write(odoo_conf.build(inst.project_file, project, http, gevent))
-        plan = envs.plan(inst.project_file)
-        args = [str(plan.venv_python), str(odoo_bin), "-c", str(conf), demo_flag(release.major)]
-        if project.server.dev:
-            args.append(f"--dev={','.join(project.server.dev)}")
+        cmd = prepare(inst.project_id, inst.project_file, progress, self._connect)
+        args = [*cmd.args, demo_flag(cmd.major)]
+        if cmd.project.server.dev:
+            args.append(f"--dev={','.join(cmd.project.server.dev)}")
+        http, gevent, odoo = cmd.http_port, cmd.gevent_port, cmd.cwd
 
         inst.file_log = _file_logger(inst.project_id, inst.project_file.parent / odoo_conf.CONF_DIR / "logs")
         progress(0.9, "Starting Odoo")
@@ -319,6 +296,55 @@ class Runner:
                 )
             else:
                 conn.execute("DELETE FROM instances WHERE project_id = ?", (info.project_id,))
+
+
+@dataclass
+class OdooCommand:
+    """`python odoo-bin -c odoo.conf`, ready for the flags of one run."""
+
+    args: list[str]
+    cwd: Path
+    major: int
+    http_port: int
+    gevent_port: int
+    project: ProjectToml
+
+
+def prepare(
+    project_id: int,
+    project_file: Path,
+    progress: Callable[[float, str], None],
+    connect: Callable[[], sqlite3.Connection] = state.connect,
+    check_free: bool = True,
+) -> OdooCommand:
+    """Sync the env when needed, resolve ports and write odoo.conf (spec: Runner, steps 1-3)."""
+    env_state = envs.status(project_file)
+    if env_state != "ready":
+        progress(0.1, "Creating the Python environment" if env_state == "missing" else "Syncing requirements")
+        envs.sync(project_file, lambda f, m: progress(0.1 + f * 0.6, m))
+    project = project_toml.read(project_file)
+    odoo = project_toml.resolve(project_file, project.paths.odoo)
+    release = odoo_files.read_release(odoo / "odoo" / "release.py")
+    odoo_bin = odoo / "odoo-bin"
+    if release is None or not odoo_bin.is_file():
+        raise RunnerError("ODOO_SOURCE_MISSING", "The Odoo source folder was not found", str(odoo))
+
+    progress(0.75, "Choosing ports")
+    try:
+        with closing(connect()) as conn:
+            http, gevent = ports.resolve(
+                conn, project_id, project.server.http_port, project.server.gevent_port, check_free=check_free
+            )
+    except ports.PortInUse as exc:
+        owner = f"used by {exc.owner}" if exc.owner else "in use"
+        raise RunnerError("PORT_IN_USE", f"Port {exc.port} is {owner}") from exc
+    except ports.NoFreePort as exc:
+        raise RunnerError("NO_FREE_PORT", str(exc)) from exc
+
+    progress(0.8, "Writing odoo.conf")
+    conf = odoo_conf.write(odoo_conf.build(project_file, project, http, gevent))
+    python = envs.plan(project_file).venv_python
+    return OdooCommand([str(python), str(odoo_bin), "-c", str(conf)], odoo, release.major, http, gevent, project)
 
 
 def entry_dict(entry: LogEntry) -> dict[str, Any]:

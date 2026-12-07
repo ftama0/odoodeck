@@ -16,6 +16,7 @@ dependencies = [
     "websockets>=13",
     "keyring>=25",
     "psutil>=6",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]

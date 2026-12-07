@@ -18,7 +18,16 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      # The runner image ships PostgreSQL (user postgres, password root) with its service stopped.
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          $pg = Get-Service -Name "postgresql*"
+          Set-Service -InputObject $pg -Status Running -StartupType Automatic
+          & "$env:PGBIN\pg_isready.exe" -h localhost -t 30
       - run: uv run pytest -q
+        env:
+          ODOODECK_TEST_PG: "localhost:5432:postgres:root"
 
   app:
     runs-on: windows-latest

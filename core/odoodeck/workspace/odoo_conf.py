@@ -4,6 +4,7 @@ Only keys with a value are written; `False` and empty values never are (19.0 war
 from Credential Manager and appear only in this file.
 """
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,20 @@ MASK = "********"
 # Options from project.toml that OdooDeck controls itself: the runner reads the log from stdout.
 DROPPED = frozenset({"logfile", "pidfile", "syslog"})
 SECRETS = frozenset({"db_password", "admin_passwd"})
+
+
+def default_data_dir() -> Path:
+    """Where Odoo keeps filestores when no data_dir is set: appdirs' user data dir for "OpenERP S.A."/"Odoo"."""
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(local) / "OpenERP S.A" / "Odoo"  # Windows drops the trailing dot of "S.A."
+
+
+def data_dir(project_file: Path, project: ProjectToml) -> Path:
+    if project.paths.data_dir:
+        return project_toml.resolve(project_file, project.paths.data_dir)
+    if project.options.get("data_dir"):
+        return Path(project.options["data_dir"])
+    return default_data_dir()
 
 
 @dataclass
