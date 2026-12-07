@@ -1,6 +1,8 @@
 """Where OdooDeck keeps its own files."""
 
 import os
+import shutil
+import sys
 from pathlib import Path
 
 
@@ -24,3 +26,15 @@ def logs_dir() -> Path:
     path = app_home() / "logs"
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def uv_exe() -> str | None:
+    """`ODOODECK_UV`, else the uv.exe shipped next to the built core (scripts/build-core.ps1), else PATH."""
+    override = os.environ.get("ODOODECK_UV")
+    if override:
+        return override
+    if getattr(sys, "frozen", False):
+        shipped = Path(sys.executable).parent / "uv.exe"
+        if shipped.is_file():
+            return str(shipped)
+    return shutil.which("uv")

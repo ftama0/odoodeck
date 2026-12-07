@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/env/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Env Sync
+         * @description Create or sync the project's venv (job). Recreating a venv happens only when asked.
+         */
+        post: operations["env_sync_api_v1_projects__project_id__env_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace/apply": {
         parameters: {
             query?: never;
@@ -373,6 +393,12 @@ export interface components {
             http_port: number | null;
             /** Needs Setup */
             needs_setup: boolean;
+            /**
+             * Env
+             * @default missing
+             * @enum {string}
+             */
+            env: "missing" | "outdated" | "ready";
             /** Error */
             error?: string | null;
         };
@@ -408,6 +434,14 @@ export interface components {
         ScanIn: {
             /** Path */
             path: string;
+        };
+        /** SyncIn */
+        SyncIn: {
+            /**
+             * Recreate
+             * @default false
+             */
+            recreate: boolean;
         };
         /** TomlDatabase */
         TomlDatabase: {
@@ -657,6 +691,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+        };
+    };
+    env_sync_api_v1_projects__project_id__env_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SyncIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

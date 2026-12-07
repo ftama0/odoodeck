@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, health, projects, settings, state, workspace
+from odoodeck import __version__, envs, health, projects, settings, state, workspace
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.workspace.models import ApplyResult, ImportPlan
@@ -57,6 +57,10 @@ class FixIn(BaseModel):
     path: str | None = None
 
 
+class SyncIn(BaseModel):
+    recreate: bool = False
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -78,6 +82,13 @@ def _install(package: str, ctx: JobContext) -> str:
     try:
         return health.install_package(health.Probe(), package, lambda f, m: ctx.progress(f, m))
     except health.FixError as exc:
+        raise JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title) from exc
+
+
+def _env_sync(path: Path, recreate: bool, ctx: JobContext) -> envs.SyncResult:
+    try:
+        return envs.sync(path, lambda f, m: ctx.progress(f, m), recreate)
+    except envs.EnvError as exc:
         raise JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title) from exc
 
 
@@ -210,6 +221,23 @@ def create_app(
     def list_projects() -> list[projects.ProjectOut]:
         with closing(state.connect()) as conn:
             return projects.list_projects(conn)
+
+    @v1.post("/projects/{project_id}/env/sync", status_code=202)
+    def env_sync(project_id: int, body: SyncIn | None = None) -> JobOut:
+        """Create or sync the project's venv (job). Recreating a venv happens only when asked."""
+        with closing(state.connect()) as conn:
+            path = projects.toml_of(conn, project_id)
+        if path is None:
+            raise ProblemError(404, "PROJECT_NOT_FOUND", f"No project {project_id}")
+        try:
+            envs.plan(path)
+        except envs.EnvError as exc:
+            raise ProblemError(422, exc.code, exc.title, exc.detail) from exc
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+        recreate = body.recreate if body else False
+        job = jobs.submit("env.sync", lambda ctx: _env_sync(path, recreate, ctx))
+        return JobOut.model_validate(job.to_dict())
 
     @v1.post("/workspace/apply")
     def workspace_apply(body: ApplyIn) -> ApplyResult:

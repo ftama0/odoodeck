@@ -13,6 +13,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from odoodeck import paths, procs
+
 MIN_FREE_BYTES = 5 * 1024**3
 
 
@@ -99,24 +101,7 @@ class Probe:
         return shutil.disk_usage(path).free
 
     def run_lines(self, args: list[str], on_line: Callable[[str], None]) -> int:
-        """Run a command to the end, passing each output line (split on CR too, for progress bars)."""
-        proc = subprocess.Popen(
-            args,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        assert proc.stdout is not None
-        buf = b""
-        while chunk := proc.stdout.read1(4096):  # type: ignore[attr-defined]
-            buf += chunk
-            *lines, buf = re.split(rb"[\r\n]", buf)
-            for line in lines:
-                on_line(line.decode("utf-8", "replace"))
-        if buf:
-            on_line(buf.decode("utf-8", "replace"))
-        return proc.wait() & 0xFFFFFFFF
+        return procs.run_lines(args, on_line)
 
     def open(self, target: str) -> None:
         os.startfile(target)
@@ -252,7 +237,7 @@ def check_wkhtmltopdf(p: Probe) -> CheckResult:
 
 
 def check_uv(p: Probe) -> CheckResult:
-    uv = os.environ.get("ODOODECK_UV") or p.which("uv")
+    uv = paths.uv_exe()
     if not uv:
         return CheckResult(
             "uv",

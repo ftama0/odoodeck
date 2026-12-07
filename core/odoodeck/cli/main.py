@@ -10,7 +10,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, health, settings, state, workspace
+from odoodeck import __version__, envs, health, projects, settings, state, workspace
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
 console = Console()
@@ -78,6 +78,31 @@ def health_cmd(
             _print_health(results)
     if any(r.status == health.Status.ERROR for r in results):
         raise typer.Exit(1)
+
+
+env_app = typer.Typer(no_args_is_help=True, help="Python environments of projects.")
+app.add_typer(env_app, name="env")
+
+
+@env_app.command("sync")
+def env_sync(
+    project: Annotated[str, typer.Argument(help="Project id, name or project.toml path")],
+    recreate: Annotated[bool, typer.Option("--recreate", help="Delete the venv and build it again")] = False,
+) -> None:
+    """Create or sync a project's venv with uv."""
+    with closing(state.connect()) as conn:
+        try:
+            path = projects.find(conn, project)
+        except projects.ProjectNotFound as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+    try:
+        result = envs.sync(path, lambda _f, line: console.print(f"  [dim]{line}[/]"), recreate)
+    except envs.EnvError as exc:
+        console.print(f"[red]{exc.title}[/] {exc.detail or ''}")
+        raise typer.Exit(1) from exc
+    verb = "Created" if result.created else "Synced"
+    console.print(f"{verb} {result.venv} (Python {result.python}, {len(result.requirements)} requirement files)")
 
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}

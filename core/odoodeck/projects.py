@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
+from odoodeck import envs
 from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import Edition
 
@@ -17,6 +18,7 @@ class ProjectOut(BaseModel):
     toml_path: str
     http_port: int | None
     needs_setup: bool
+    env: envs.EnvState = "missing"
     error: str | None = None
 
 
@@ -41,7 +43,7 @@ def list_projects(conn: sqlite3.Connection) -> list[ProjectOut]:
                 )
             )
             continue
-        venv = project.paths.venv
+        env = envs.status(path)
         out.append(
             ProjectOut(
                 id=row["id"],
@@ -50,7 +52,40 @@ def list_projects(conn: sqlite3.Connection) -> list[ProjectOut]:
                 edition=project.edition,
                 toml_path=str(path),
                 http_port=row["http_port"],
-                needs_setup=not venv or not (project_toml.resolve(path, venv) / "pyvenv.cfg").is_file(),
+                needs_setup=env == "missing",
+                env=env,
             )
         )
     return out
+
+
+class ProjectNotFound(LookupError):
+    pass
+
+
+def find(conn: sqlite3.Connection, ref: str) -> Path:
+    """The project.toml of a registered project, by id, name or path. A name used twice is an error."""
+    rows = conn.execute("SELECT id, toml_path FROM projects ORDER BY id").fetchall()
+    if ref.isdigit():
+        hits = [r["toml_path"] for r in rows if r["id"] == int(ref)]
+    else:
+        target = Path(ref)
+        hits = [
+            r["toml_path"]
+            for r in rows
+            if Path(r["toml_path"]).parent.name == ref
+            or (
+                target.exists()
+                and Path(r["toml_path"]).resolve() in (target.resolve(), (target / "project.toml").resolve())
+            )
+        ]
+    if len(hits) != 1:
+        raise ProjectNotFound(
+            f"No project {ref}" if not hits else f"{ref} matches {len(hits)} projects; use the id or the path"
+        )
+    return Path(hits[0])
+
+
+def toml_of(conn: sqlite3.Connection, project_id: int) -> Path | None:
+    row = conn.execute("SELECT toml_path FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return Path(row["toml_path"]) if row else None

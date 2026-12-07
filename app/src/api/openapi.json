@@ -200,6 +200,63 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/env/sync": {
+      "post": {
+        "summary": "Env Sync",
+        "description": "Create or sync the project's venv (job). Recreating a venv happens only when asked.",
+        "operationId": "env_sync_api_v1_projects__project_id__env_sync_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SyncIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/apply": {
       "post": {
         "summary": "Workspace Apply",
@@ -929,6 +986,16 @@
             "type": "boolean",
             "title": "Needs Setup"
           },
+          "env": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "outdated",
+              "ready"
+            ],
+            "title": "Env",
+            "default": "missing"
+          },
           "error": {
             "anyOf": [
               {
@@ -1015,6 +1082,17 @@
           "path"
         ],
         "title": "ScanIn"
+      },
+      "SyncIn": {
+        "properties": {
+          "recreate": {
+            "type": "boolean",
+            "title": "Recreate",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "SyncIn"
       },
       "TomlDatabase": {
         "properties": {
