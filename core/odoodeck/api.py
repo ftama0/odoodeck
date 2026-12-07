@@ -323,6 +323,23 @@ def create_app(
         job = jobs.submit("workspace.scan", lambda ctx: workspace.scan(root, ctx.progress, ctx.check_cancelled))
         return JobOut.model_validate(job.to_dict())
 
+    def finished(job_id: str, kind: str) -> Any:
+        job = jobs.get(job_id)
+        if job is None or job.kind != kind:
+            raise ProblemError(404, "JOB_NOT_FOUND", f"No {kind} job {job_id}")
+        if job.state != JobState.DONE:
+            raise ProblemError(409, "JOB_NOT_DONE", "The job has not finished", detail=str(job.state))
+        return job.result
+
+    @v1.get("/jobs/{job_id}/backup")
+    def backup_result(job_id: str) -> backups.BackupOut:
+        """Where a finished backup job wrote its zip."""
+        return backups.BackupOut.model_validate(finished(job_id, "db.backup"))
+
+    @v1.get("/jobs/{job_id}/restore")
+    def restore_result(job_id: str) -> backups.RestoreOut:
+        return backups.RestoreOut.model_validate(finished(job_id, "db.restore"))
+
     @v1.get("/workspace/scan/{job_id}/plan")
     def workspace_plan(job_id: str) -> ImportPlan:
         job = jobs.get(job_id)

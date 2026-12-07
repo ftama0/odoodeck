@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 import zipfile
 from contextlib import closing
 from pathlib import Path
@@ -199,3 +200,38 @@ def test_restore_flow_links_snapshots_and_places_the_filestore(pg, scratch, tmp_
     assert result.exit_code == 0, result.output
     assert list((project_file.parent / "backups").glob(f"{copy}_*.zip"))
     snapshots.delete_all(pg, copy, data_dir)
+
+
+def wait(c, job_id: str) -> dict:
+    for _ in range(300):
+        job = c.get(f"/api/v1/jobs/{job_id}", headers=AUTH).json()
+        if job["state"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.1)
+    raise AssertionError(f"job {job_id} did not finish")
+
+
+def test_job_results_need_the_right_kind_of_job():
+    with client_with() as c:
+        r = c.get("/api/v1/jobs/nope/backup", headers=AUTH)
+    assert (r.status_code, r.json()["code"]) == (404, "JOB_NOT_FOUND")
+
+
+@pg_only
+def test_api_backup_and_restore(pg, scratch, tmp_path):
+    name, copy = scratch(), scratch()
+    make_db(pg, name)
+    with client_with() as c:
+        job = c.post(f"/api/v1/databases/{name}/backup", headers=AUTH).json()
+        assert wait(c, job["id"])["state"] == "done"
+        out = c.get(f"/api/v1/jobs/{job['id']}/backup", headers=AUTH).json()
+        assert Path(out["path"]).is_file()
+
+        body = {"file": out["path"], "name": copy, "neutralize": False}
+        job = c.post("/api/v1/databases/restore", json=body, headers=AUTH).json()
+        assert wait(c, job["id"])["state"] == "done"
+        result = c.get(f"/api/v1/jobs/{job['id']}/restore", headers=AUTH).json()
+        assert (result["name"], result["linked"], result["neutralized"]) == (copy, False, False)
+        assert c.get(f"/api/v1/jobs/{job['id']}/backup", headers=AUTH).status_code == 404
+    assert rows(pg, copy) == ["base"]
+    snapshots.delete_all(pg, copy, odoo_conf.default_data_dir())

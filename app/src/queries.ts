@@ -64,3 +64,46 @@ export function useInstance(id: Ref<number>) {
     },
   });
 }
+
+/** An Error that keeps the core's error code, so a screen can say what to do about it. */
+export class CoreError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+function coreError(error: unknown, fallback: string): CoreError {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : undefined;
+  return new CoreError(problemMessage(error, fallback), code);
+}
+
+export function useDatabases() {
+  return useQuery({
+    queryKey: ["databases"],
+    enabled: computed(() => api.value !== null),
+    // A stopped server or a missing password won't fix itself in a second; a dropped request to the core may.
+    retry: (failures, error) => !(error instanceof CoreError && error.code) && failures < 3,
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/databases");
+      if (error || !data) throw coreError(error, "The database list did not load");
+      return data;
+    },
+  });
+}
+
+export function useSnapshots(name: Ref<string>) {
+  return useQuery({
+    queryKey: ["snapshots", name],
+    enabled: computed(() => api.value !== null && name.value !== ""),
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/databases/{name}/snapshots", {
+        params: { path: { name: name.value } },
+      });
+      if (error || !data) throw coreError(error, "The snapshots did not load");
+      return data;
+    },
+  });
+}

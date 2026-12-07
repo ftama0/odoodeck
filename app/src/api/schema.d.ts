@@ -96,6 +96,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup Result
+         * @description Where a finished backup job wrote its zip.
+         */
+        get: operations["backup_result_api_v1_jobs__job_id__backup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Restore Result */
+        get: operations["restore_result_api_v1_jobs__job_id__restore_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace/scan/{job_id}/plan": {
         parameters: {
             query?: never;
@@ -510,6 +547,13 @@ export interface components {
              */
             secrets_saved?: string[];
         };
+        /** BackupOut */
+        BackupOut: {
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+        };
         /** CheckOut */
         CheckOut: {
             /** Id */
@@ -919,6 +963,17 @@ export interface components {
              */
             link: boolean;
         };
+        /** RestoreOut */
+        RestoreOut: {
+            /** Name */
+            name: string;
+            /** Neutralized */
+            neutralized: boolean;
+            /** Snapshot Id */
+            snapshot_id: number | null;
+            /** Linked */
+            linked: boolean;
+        };
         /** ScanIn */
         ScanIn: {
             /** Path */
@@ -1202,6 +1257,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_result_api_v1_jobs__job_id__backup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_result_api_v1_jobs__job_id__restore_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreOut"];
                 };
             };
             /** @description Validation Error */

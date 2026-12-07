@@ -13,6 +13,8 @@ export function connectLive(queryClient: QueryClient) {
     if (event.type === "instance.state") {
       const info = event.data as InstanceOut;
       logs.onState(info.project_id, info.state);
+      // "In use" on the Databases screen follows the instances.
+      void queryClient.invalidateQueries({ queryKey: ["databases"] });
       queryClient.setQueryData<InstanceOut>(["instance", info.project_id], info);
       queryClient.setQueryData<ProjectOut[]>(["projects"], (list) =>
         list?.map((p) =>
@@ -27,6 +29,12 @@ export function connectLive(queryClient: QueryClient) {
     } else if (event.type === "job.done" || event.type === "job.failed") {
       // A sync or start may have changed the env state shown in the project list.
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      const kind = (event.data as { kind?: string }).kind ?? "";
+      if (kind.startsWith("db.")) {
+        void queryClient.invalidateQueries({ queryKey: ["databases"] });
+        void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
+        void queryClient.invalidateQueries({ queryKey: ["project"] }); // a create or restore may link one
+      }
     }
   });
 }

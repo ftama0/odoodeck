@@ -194,6 +194,85 @@
         }
       }
     },
+    "/api/v1/jobs/{job_id}/backup": {
+      "get": {
+        "summary": "Backup Result",
+        "description": "Where a finished backup job wrote its zip.",
+        "operationId": "backup_result_api_v1_jobs__job_id__backup_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/restore": {
+      "get": {
+        "summary": "Restore Result",
+        "operationId": "restore_result_api_v1_jobs__job_id__restore_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspace/scan/{job_id}/plan": {
       "get": {
         "summary": "Workspace Plan",
@@ -1226,6 +1305,24 @@
           "registered_projects"
         ],
         "title": "ApplyResult"
+      },
+      "BackupOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "size"
+        ],
+        "title": "BackupOut"
       },
       "CheckOut": {
         "properties": {
@@ -2408,6 +2505,41 @@
           "file"
         ],
         "title": "RestoreIn"
+      },
+      "RestoreOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "neutralized": {
+            "type": "boolean",
+            "title": "Neutralized"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "linked": {
+            "type": "boolean",
+            "title": "Linked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "neutralized",
+          "snapshot_id",
+          "linked"
+        ],
+        "title": "RestoreOut"
       },
       "ScanIn": {
         "properties": {

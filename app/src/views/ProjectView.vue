@@ -5,6 +5,7 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, ExternalLink, FolderOpen, GitBranch, Play, RotateCw, Square } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import DatabaseDetail from "../components/DatabaseDetail.vue";
 import LogDock from "../components/LogDock.vue";
 import DButton from "../components/ui/DButton.vue";
 import DTabs from "../components/ui/DTabs.vue";
@@ -22,7 +23,7 @@ const TABS = [
   { id: "overview", label: "Overview" },
   { id: "logs", label: "Logs" },
   { id: "modules", label: "Modules", disabled: "Arrives with smart upgrade" },
-  { id: "database", label: "Database", disabled: "Arrives with database snapshots" },
+  { id: "database", label: "Database" },
   { id: "git", label: "Git", disabled: "Arrives in a later milestone" },
   { id: "config", label: "Configuration", disabled: "Arrives in a later milestone" },
 ];
@@ -360,6 +361,14 @@ watch(id, () => {
       </template>
 
       <LogDock v-else-if="tab === 'logs'" :project-id="project.id" :running="active" fill />
+
+      <template v-else-if="tab === 'database'">
+        <DatabaseDetail v-if="detail.data.value?.database" :name="detail.data.value.database" />
+        <p v-else class="sub">
+          project.toml names no database, so Odoo asks on first visit. Create one or restore a backup in
+          <RouterLink to="/databases">Databases</RouterLink>.
+        </p>
+      </template>
     </div>
 
     <LogDock v-if="tab !== 'logs'" :project-id="project.id" :running="active" />
