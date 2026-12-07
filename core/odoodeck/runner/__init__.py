@@ -16,7 +16,7 @@ import urllib.request
 from collections import deque
 from collections.abc import Callable
 from contextlib import closing, suppress
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -75,6 +75,7 @@ class Instance:
     pending: dict[int, LogEntry] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
     file_log: logging.Logger | None = None
+    exited: threading.Event = field(default_factory=threading.Event)  # set once the final state is published
 
 
 def demo_flag(major: int) -> str:
@@ -88,6 +89,8 @@ class Runner:
         self._connect = connect
         self._instances: dict[int, Instance] = {}
         self._guard = threading.Lock()
+        # One state change at a time, so each event and table row carries the state it announces.
+        self._state_lock = threading.RLock()
         with closing(connect()) as conn, conn:
             conn.execute("DELETE FROM instances")  # a new core: whatever ran before died with the old one
 
@@ -196,14 +199,20 @@ class Runner:
 
     def stop(self, project_id: int, wait: bool = False) -> InstanceInfo:
         inst = self._instances.get(project_id)
-        if inst is None or inst.proc is None or inst.proc.poll() is not None:
+        if inst is None or inst.proc is None:
             return self.info(project_id)
-        if inst.info.state != "stopping":
-            self._set_state(inst, "stopping")
-            worker = threading.Thread(target=self._stop, args=(inst,), name=f"odoo-stop-{project_id}", daemon=True)
-            worker.start()
+        if inst.proc.poll() is not None:  # exited already; the reader may still be publishing why
             if wait:
-                worker.join()
+                inst.exited.wait(5)
+            return self.info(project_id)
+        with self._state_lock:
+            first = inst.info.state != "stopping"
+            if first:
+                self._set_state(inst, "stopping")
+        if first:
+            threading.Thread(target=self._stop, args=(inst,), name=f"odoo-stop-{project_id}", daemon=True).start()
+        if wait:  # until the reader has published "stopped", so a restart can start at once
+            inst.exited.wait(STOP_GRACE + 10)
         return inst.info
 
     def stop_all(self) -> None:
@@ -240,11 +249,13 @@ class Runner:
             for handler in list(inst.file_log.handlers):
                 handler.close()
                 inst.file_log.removeHandler(handler)
-        if inst.info.state == "stopping":
-            self._set_state(inst, "stopped")
-        elif inst.info.state != "failed":
-            failure = self._classify(inst)
-            self._set_state(inst, "failed", failure[0], f"{failure[1]} (exit code {code})")
+        with self._state_lock:
+            if inst.info.state == "stopping":
+                self._set_state(inst, "stopped")
+            elif inst.info.state != "failed":
+                failure = self._classify(inst)
+                self._set_state(inst, "failed", failure[0], f"{failure[1]} (exit code {code})")
+        inst.exited.set()
 
     def _flush(self, inst: Instance) -> None:
         while True:
@@ -265,11 +276,14 @@ class Runner:
             if inst.proc is None or inst.proc.poll() is not None or inst.info.state != "starting":
                 return
             if _answers(url):
-                self._set_state(inst, "running")
+                with self._state_lock:  # a stop may have begun while we waited for the answer
+                    if inst.info.state == "starting":
+                        self._set_state(inst, "running")
                 return
             time.sleep(0.5)
-        if inst.info.state == "starting":
-            self._set_state(inst, "failed", "START_TIMEOUT", "Odoo didn't answer within 120 s")
+        with self._state_lock:
+            if inst.info.state == "starting":
+                self._set_state(inst, "failed", "START_TIMEOUT", "Odoo didn't answer within 120 s")
 
     # --- state ---------------------------------------------------------------------------------------
 
@@ -282,12 +296,18 @@ class Runner:
         return "EXITED", "Odoo stopped"
 
     def _set_state(self, inst: Instance, new: State, code: str | None = None, error: str | None = None) -> None:
-        inst.info.state = new
-        inst.info.error_code, inst.info.error = code, error
-        self._publish_state(inst)
+        with self._state_lock:
+            inst.info.state = new
+            inst.info.error_code, inst.info.error = code, error
+            self._publish_state(inst)
 
     def _publish_state(self, inst: Instance) -> None:
-        info = inst.info
+        with self._state_lock:
+            info = replace(inst.info)
+            self._write_state(info)
+            self._bus.publish("instance.state", asdict(info))
+
+    def _write_state(self, info: InstanceInfo) -> None:
         with closing(self._connect()) as conn, conn:
             if info.state in ACTIVE:
                 conn.execute(
@@ -299,7 +319,6 @@ class Runner:
                 )
             else:
                 conn.execute("DELETE FROM instances WHERE project_id = ?", (info.project_id,))
-        self._bus.publish("instance.state", asdict(info))
 
 
 def entry_dict(entry: LogEntry) -> dict[str, Any]:

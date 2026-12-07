@@ -13,6 +13,7 @@ CONTINUATION = re.compile(
     r"^(\s|Traceback \(most recent call last\)|[\w.]+(Error|Exception|Warning)\b|During handling)"
 )
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+UNCAUGHT = ("Traceback (most recent call last)", "Exception in thread")
 
 
 @dataclass
@@ -48,13 +49,17 @@ class LogParser:
     def feed(self, raw: str) -> tuple[LogEntry, bool]:
         """The entry this line belongs to, and whether it is new (False: an earlier entry grew)."""
         text = raw.rstrip("\r\n")
+        if not text.strip() and self.last is not None:  # blank lines carry nothing worth a row
+            return self.last, False
         head = HEAD.match(text)
         if head is None and self.last is not None and CONTINUATION.match(text):
             self.last.add(text)
             return self.last, False
         self._seq += 1
         if head is None:
-            entry = LogEntry(seq=self._seq, level="INFO", message=text)
+            # An uncaught exception printed to stderr (a thread's, or one raised before logging is set up).
+            level = "ERROR" if text.startswith(UNCAUGHT) else "INFO"
+            entry = LogEntry(seq=self._seq, level=level, message=text)
         else:
             entry = LogEntry(
                 seq=self._seq,

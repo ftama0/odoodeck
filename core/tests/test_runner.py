@@ -55,6 +55,20 @@ def test_parser_folds_tracebacks_and_keeps_prints():
     assert not printed.at_least("warning") and head.at_least("warning")
 
 
+def test_parser_skips_blank_lines_and_flags_uncaught_exceptions():
+    parser = LogParser()
+    head, _ = parser.feed("2026-12-07 10:00:00,000 4242 INFO ? odoo.sql_db: Connection to the database failed")
+    assert parser.feed("") == (head, False)
+    thread, new = parser.feed("Exception in thread odoo.service.cron.cron0:")
+    assert new and thread.level == "ERROR"
+    parser.feed("Traceback (most recent call last):")
+    parser.feed('  File "C:\\venv\\psycopg2\\__init__.py", line 122, in connect')
+    parser.feed("psycopg2.OperationalError: connection failed")
+    assert (thread.file, thread.line) == ("C:\\venv\\psycopg2\\__init__.py", 122)
+    assert parser.feed("   ") == (thread, False)
+    assert parser.feed("hello")[0].level == "INFO"
+
+
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     """A registered 18.0 project whose odoo-bin is a fake Odoo, run by this Python."""
@@ -172,3 +186,14 @@ def test_api_asks_about_gitignore_once_then_starts(project, tmp_path):
         assert logs[0]["line"] == 42
         assert c.post(f"/api/v1/projects/{pid}/stop", headers=AUTH).json()["state"] == "stopping"
     # leaving the client stops everything (lifespan)
+
+
+def test_stop_and_wait_allows_an_immediate_restart(project):
+    pid, project_file = project()
+    run = runner.Runner(EventBus())
+    run.start(pid, project_file, lambda f, m: None)
+    wait_state(run, pid, "running")
+    assert run.stop(pid, wait=True).state == "stopped"
+    run.start(pid, project_file, lambda f, m: None)  # raised ALREADY_RUNNING while the reader caught up
+    assert wait_state(run, pid, "running").state == "running"
+    run.stop(pid, wait=True)
