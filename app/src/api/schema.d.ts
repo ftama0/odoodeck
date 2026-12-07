@@ -365,6 +365,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/databases/{name}/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backup Database
+         * @description Write an Odoo-compatible zip (dump.sql, filestore/, manifest.json) to the project's backups folder,
+         *     or OdooDeck's own when no project uses the database (job). The result has the zip's path.
+         */
+        post: operations["backup_database_api_v1_databases__name__backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/databases/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Database
+         * @description Restore a backup into a new database, neutralize it, snapshot it and link the project (job).
+         */
+        post: operations["restore_database_api_v1_databases_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/env/sync": {
         parameters: {
             query?: never;
@@ -853,6 +894,30 @@ export interface components {
             options?: {
                 [key: string]: string;
             };
+        };
+        /** RestoreIn */
+        RestoreIn: {
+            /** File */
+            file: string;
+            /** Name */
+            name?: string | null;
+            /** Project Id */
+            project_id?: number | null;
+            /**
+             * Neutralize
+             * @default true
+             */
+            neutralize: boolean;
+            /**
+             * Snapshot
+             * @default true
+             */
+            snapshot: boolean;
+            /**
+             * Link
+             * @default true
+             */
+            link: boolean;
         };
         /** ScanIn */
         ScanIn: {
@@ -1635,6 +1700,70 @@ export interface operations {
                     "application/json": {
                         [key: string]: number;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_database_api_v1_databases__name__backup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_database_api_v1_databases_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */

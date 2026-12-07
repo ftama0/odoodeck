@@ -34,6 +34,8 @@ def memory_keyring():
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("ODOODECK_HOME", str(tmp_path / "home"))
+    # Odoo's default data_dir lives here; keep filestores the tests make out of the real one.
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     return tmp_path / "home"
 
 

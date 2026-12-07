@@ -114,7 +114,13 @@ def take(
                     conn.execute(  # type: ignore[arg-type]
                         "INSERT INTO snapshots (db_name, snapshot_db, label, source, created_at) "
                         "VALUES (?, ?, ?, ?, ?)",
-                        (name, f"pending-{time.time_ns()}", label, source, datetime.now(UTC).isoformat(timespec="seconds")),
+                        (
+                            name,
+                            f"pending-{time.time_ns()}",
+                            label,
+                            source,
+                            datetime.now(UTC).isoformat(timespec="seconds"),
+                        ),
                     ).lastrowid
                 )
             target = f"{name[:PREFIX]}{SNAP_MARK}{snapshot_id}"

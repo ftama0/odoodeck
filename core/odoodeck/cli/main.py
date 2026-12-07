@@ -12,8 +12,21 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from odoodeck import __version__, client, credentials, db, envs, health, ports, projects, settings, state, workspace
-from odoodeck.db import snapshots
+from odoodeck import (
+    __version__,
+    client,
+    credentials,
+    db,
+    envs,
+    health,
+    paths,
+    ports,
+    projects,
+    settings,
+    state,
+    workspace,
+)
+from odoodeck.db import backups, snapshots
 from odoodeck.runner import RunnerError, prepare
 from odoodeck.workspace import odoo_conf, project_toml
 
@@ -390,6 +403,57 @@ def db_drop(
 
 def _show(_f: float, message: str) -> None:
     console.print(f"  [dim]{message}[/]", highlight=False)
+
+
+@db_app.command("backup")
+def db_backup(
+    name: Annotated[str, typer.Argument(help="Database to back up")],
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="Folder for the zip")] = None,
+) -> None:
+    """Back up a database and its filestore as an Odoo-compatible zip."""
+    with closing(state.connect()) as conn:
+        link = db.links(conn).get(name)
+        toml = projects.toml_of(conn, link.project_id) if link else None
+    out_dir = out or (toml.parent if toml else paths.app_home()) / "backups"
+    try:
+        result = backups.backup(db.server(), name, db.filestore(name, link), out_dir, _show)
+    except db.DbError as exc:
+        raise _db_fail(exc) from exc
+    console.print(f"[green]Backed up {name}[/] to {result.path} ({_size(result.size)})", highlight=False)
+
+
+@db_app.command("restore")
+def db_restore(
+    file: Annotated[Path, typer.Argument(help="Odoo backup .zip, or a pg_dump -Fc .dump")],
+    name: Annotated[str | None, typer.Option("--name", "-n", help="New database (default: the file name)")] = None,
+    project: Annotated[str | None, typer.Option("--project", "-p", help="Project the database is for")] = None,
+    neutralize: Annotated[
+        bool, typer.Option("--neutralize/--no-neutralize", help="Stop mail, crons and payments (needs --project)")
+    ] = True,
+    snapshot: Annotated[bool, typer.Option("--snapshot/--no-snapshot", help="Snapshot it after restore")] = True,
+    link: Annotated[bool, typer.Option("--link/--no-link", help="Name it in project.toml if unset")] = True,
+) -> None:
+    """Restore a backup into a new database."""
+    if neutralize and project is None:
+        console.print("[red]Neutralize runs the project's Odoo.[/] Add --project, or --no-neutralize.")
+        raise typer.Exit(2)
+    target = None
+    if project:
+        pid = _project_id(project)
+        with closing(state.connect()) as conn:
+            path = projects.toml_of(conn, pid)
+        assert path is not None
+        target = (pid, path)
+    try:
+        out = backups.restore_flow(
+            db.server(), file, name or backups.default_name(file), _show, target, neutralize, snapshot, link
+        )
+    except (db.DbError, RunnerError, envs.EnvError) as exc:
+        raise _db_fail(exc) from exc
+    notes = [n for n, on in (("neutralized", out.neutralized), ("linked", out.linked)) if on]
+    if out.snapshot_id:
+        notes.append(f"snapshot {out.snapshot_id}")
+    console.print(f"[green]Restored {out.name}[/]" + (f" ({', '.join(notes)})" if notes else ""))
 
 
 @db_app.command("snapshot")

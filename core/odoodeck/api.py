@@ -15,8 +15,8 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, credentials, db, envs, gitignore, health, projects, settings, state, workspace
-from odoodeck.db import snapshots
+from odoodeck import __version__, credentials, db, envs, gitignore, health, paths, projects, settings, state, workspace
+from odoodeck.db import backups, snapshots
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
@@ -116,6 +116,15 @@ class DatabaseIn(BaseModel):
     link: bool = True  # name it in project.toml when the project has no database yet
 
 
+class RestoreIn(BaseModel):
+    file: str  # a local .zip (Odoo backup) or .dump (pg_dump -Fc)
+    name: str | None = None  # default: the file name
+    project_id: int | None = None
+    neutralize: bool = True  # on by default, so a production copy sends no mail and charges no cards
+    snapshot: bool = True  # take an "After restore" snapshot
+    link: bool = True
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -155,6 +164,8 @@ DB_STATUS = {
     "DB_IN_USE": 409,
     "DB_BUSY": 409,
     "SNAPSHOT_NOT_FOUND": 404,
+    "BACKUP_NOT_FOUND": 404,
+    "FILESTORE_EXISTS": 409,
 }
 
 
@@ -523,6 +534,49 @@ def create_app(
             except db.DbError as exc:
                 raise db_problem(exc) from exc
         return {"deleted": snapshot_id}
+
+    @v1.post("/databases/{name}/backup", status_code=202)
+    def backup_database(name: str) -> JobOut:
+        """Write an Odoo-compatible zip (dump.sql, filestore/, manifest.json) to the project's backups folder,
+        or OdooDeck's own when no project uses the database (job). The result has the zip's path."""
+        with closing(state.connect()) as conn:
+            link = db.links(conn).get(name)
+            toml = projects.toml_of(conn, link.project_id) if link else None
+        out_dir = (toml.parent if toml else paths.app_home()) / "backups"
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                return backups.backup(db.server(), name, db.filestore(name, link), out_dir, ctx.progress).model_dump()
+            except db.DbError as exc:
+                raise job_error(exc) from exc
+
+        return JobOut.model_validate(jobs.submit("db.backup", work).to_dict())
+
+    @v1.post("/databases/restore", status_code=202)
+    def restore_database(body: RestoreIn) -> JobOut:
+        """Restore a backup into a new database, neutralize it, snapshot it and link the project (job)."""
+        file = Path(body.file)
+        name = body.name or backups.default_name(file)
+        project = (body.project_id, project_file(body.project_id)) if body.project_id is not None else None
+        try:
+            if not file.is_file():
+                raise db.DbError("BACKUP_NOT_FOUND", f"No file {file}")
+            db.check_name(name)
+            if body.neutralize and project is None:
+                raise db.DbError("NEUTRALIZE_NEEDS_PROJECT", "Neutralize runs the project's Odoo", "Pick a project.")
+        except db.DbError as exc:
+            raise db_problem(exc) from exc
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                out = backups.restore_flow(
+                    db.server(), file, name, ctx.progress, project, body.neutralize, body.snapshot, body.link
+                )
+            except (db.DbError, RunnerError, envs.EnvError) as exc:
+                raise job_error(exc) from exc
+            return out.model_dump()
+
+        return JobOut.model_validate(jobs.submit("db.restore", work).to_dict())
 
     @v1.post("/projects/{project_id}/env/sync", status_code=202)
     def env_sync(project_id: int, body: SyncIn | None = None) -> JobOut:

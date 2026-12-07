@@ -905,6 +905,85 @@
         }
       }
     },
+    "/api/v1/databases/{name}/backup": {
+      "post": {
+        "summary": "Backup Database",
+        "description": "Write an Odoo-compatible zip (dump.sql, filestore/, manifest.json) to the project's backups folder,\nor OdooDeck's own when no project uses the database (job). The result has the zip's path.",
+        "operationId": "backup_database_api_v1_databases__name__backup_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/databases/restore": {
+      "post": {
+        "summary": "Restore Database",
+        "description": "Restore a backup into a new database, neutralize it, snapshot it and link the project (job).",
+        "operationId": "restore_database_api_v1_databases_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/env/sync": {
       "post": {
         "summary": "Env Sync",
@@ -2279,6 +2358,56 @@
         ],
         "title": "ProjectToml",
         "description": "`project.toml`, schema 1. Paths are relative to the file, or absolute. Secrets never go here."
+      },
+      "RestoreIn": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "neutralize": {
+            "type": "boolean",
+            "title": "Neutralize",
+            "default": true
+          },
+          "snapshot": {
+            "type": "boolean",
+            "title": "Snapshot",
+            "default": true
+          },
+          "link": {
+            "type": "boolean",
+            "title": "Link",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "RestoreIn"
       },
       "ScanIn": {
         "properties": {
