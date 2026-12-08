@@ -32,6 +32,7 @@ from odoodeck import (
 )
 from odoodeck.db import backups, snapshots
 from odoodeck.events import EventBus
+from odoodeck.git import repos
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
 from odoodeck.workspace.models import ApplyResult, ImportPlan
@@ -145,6 +146,10 @@ class DownloadIn(BaseModel):
     root: str | None = None  # default: the last imported workspace
 
 
+class SwitchIn(BaseModel):
+    branch: str
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -208,6 +213,7 @@ GIT_STATUS = {
     "GIT_NO_UPSTREAM": 409,
     "GIT_DIRTY": 409,
     "GIT_REPO_NOT_FOUND": 404,
+    "GIT_BRANCH_NOT_FOUND": 404,
     "VERSION_NOT_FOUND": 404,
     "VERSION_EXISTS": 409,
     "VERSION_BUSY": 409,
@@ -667,6 +673,37 @@ def create_app(
                 return workspace.apply(plan, conn, body.project_ids, body.overwrite)
             except workspace.UnknownProjects as exc:
                 raise ProblemError(422, "UNKNOWN_PROJECTS", "Some projects are not in the plan", str(exc)) from exc
+
+    def repo_action(project_id: int, action: Callable[[Path], Any]) -> Any:
+        path = project_file(project_id)
+        try:
+            return action(path)
+        except (git.GitError, versions.VersionError) as exc:
+            raise git_problem(exc) from exc
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    @v1.get("/projects/{project_id}/git")
+    def project_git(project_id: int) -> repos.ProjectGitOut:
+        """Branch, ahead/behind (as of the last fetch) and local changes of each addon repository."""
+        out: repos.ProjectGitOut = repo_action(project_id, repos.project_status)
+        return out
+
+    @v1.post("/projects/{project_id}/git/{repo}/fetch")
+    def git_fetch(project_id: int, repo: str) -> git.RepoStatus:
+        out: git.RepoStatus = repo_action(project_id, lambda p: repos.fetch(p, repo))
+        return out
+
+    @v1.post("/projects/{project_id}/git/{repo}/pull")
+    def git_pull(project_id: int, repo: str) -> git.RepoStatus:
+        """Fast-forward only; local commits or changes in the way stop it."""
+        out: git.RepoStatus = repo_action(project_id, lambda p: repos.pull(p, repo))
+        return out
+
+    @v1.post("/projects/{project_id}/git/{repo}/switch")
+    def git_switch(project_id: int, repo: str, body: SwitchIn) -> git.RepoStatus:
+        out: git.RepoStatus = repo_action(project_id, lambda p: repos.switch(p, repo, body.branch))
+        return out
 
     @v1.get("/versions")
     def list_versions() -> list[versions.VersionOut]:

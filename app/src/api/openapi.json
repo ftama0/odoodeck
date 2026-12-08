@@ -1158,6 +1158,201 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/git": {
+      "get": {
+        "summary": "Project Git",
+        "description": "Branch, ahead/behind (as of the last fetch) and local changes of each addon repository.",
+        "operationId": "project_git_api_v1_projects__project_id__git_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectGitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/git/{repo}/fetch": {
+      "post": {
+        "summary": "Git Fetch",
+        "operationId": "git_fetch_api_v1_projects__project_id__git__repo__fetch_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/git/{repo}/pull": {
+      "post": {
+        "summary": "Git Pull",
+        "description": "Fast-forward only; local commits or changes in the way stop it.",
+        "operationId": "git_pull_api_v1_projects__project_id__git__repo__pull_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/git/{repo}/switch": {
+      "post": {
+        "summary": "Git Switch",
+        "operationId": "git_switch_api_v1_projects__project_id__git__repo__switch_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions": {
       "get": {
         "summary": "List Versions",
@@ -2476,6 +2671,31 @@
         ],
         "title": "ProjectFound"
       },
+      "ProjectGitOut": {
+        "properties": {
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/RepoStatus"
+            },
+            "type": "array",
+            "title": "Repos"
+          },
+          "not_git": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Git",
+            "description": "Addon folders that are not in a git repository"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repos",
+          "not_git"
+        ],
+        "title": "ProjectGitOut"
+      },
       "ProjectOut": {
         "properties": {
           "id": {
@@ -2732,6 +2952,127 @@
         ],
         "title": "RemoteVersion"
       },
+      "RepoStatus": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "folders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Folders",
+            "description": "addons_path entries that live in this repository"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch",
+            "description": "None when HEAD is detached"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head"
+          },
+          "upstream": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream"
+          },
+          "ahead": {
+            "type": "integer",
+            "title": "Ahead",
+            "default": 0
+          },
+          "behind": {
+            "type": "integer",
+            "title": "Behind",
+            "default": 0
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "description": "Tracked files with local changes",
+            "default": 0
+          },
+          "untracked": {
+            "type": "integer",
+            "title": "Untracked",
+            "default": 0
+          },
+          "conflicts": {
+            "type": "integer",
+            "title": "Conflicts",
+            "default": 0
+          },
+          "last_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Commit"
+          },
+          "last_commit_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Commit At"
+          },
+          "branches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Branches",
+            "description": "Local branches, then remote-only ones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "folders",
+          "branch",
+          "head",
+          "upstream"
+        ],
+        "title": "RepoStatus",
+        "description": "One addon repository, from `git status --porcelain=v2 --branch`."
+      },
       "RestoreIn": {
         "properties": {
           "file": {
@@ -2906,6 +3247,19 @@
           "has_filestore"
         ],
         "title": "SnapshotOut"
+      },
+      "SwitchIn": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch"
+        ],
+        "title": "SwitchIn"
       },
       "SyncIn": {
         "properties": {

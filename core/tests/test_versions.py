@@ -172,9 +172,7 @@ def test_a_full_clone_is_never_made_shallow(github, tmp_path):
     full = tmp_path / "full"
     g(tmp_path, "clone", "-q", "--branch", "17.0", settings.get(versions.ODOO_REMOTE) or "", str(full))
     with conn() as c, c:
-        c.execute(
-            "INSERT INTO versions (version, edition, source_path) VALUES ('17.0', 'community', ?)", (str(full),)
-        )
+        c.execute("INSERT INTO versions (version, edition, source_path) VALUES ('17.0', 'community', ?)", (str(full),))
     advance(github["odoo"], "17.0", 2)
     with conn() as c:
         [v] = versions.check(c, noop)

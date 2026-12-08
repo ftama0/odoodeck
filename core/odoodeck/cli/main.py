@@ -31,6 +31,7 @@ from odoodeck import (
     workspace,
 )
 from odoodeck.db import backups, snapshots
+from odoodeck.git import repos
 from odoodeck.runner import RunnerError, prepare
 from odoodeck.workspace import odoo_conf, project_toml
 
@@ -696,6 +697,101 @@ def versions_connect() -> None:
         except git.GitError as exc:
             raise _git_fail(exc) from exc
     console.print("[green]Enterprise is reachable[/]")
+
+
+git_app = typer.Typer(no_args_is_help=True, help="Addon repositories of a project.")
+app.add_typer(git_app, name="git")
+
+
+def _project_file(ref: str) -> Path:
+    with closing(state.connect()) as conn:
+        try:
+            return projects.find(conn, ref)
+        except projects.ProjectNotFound as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+
+
+def _repo_line(r: git.RepoStatus) -> list[str]:
+    sync = []
+    if r.ahead:
+        sync.append(f"[cyan]{r.ahead} ahead[/]")
+    if r.behind:
+        sync.append(f"[yellow]{r.behind} behind[/]")
+    local = []
+    if r.changed:
+        local.append(f"{r.changed} changed")
+    if r.untracked:
+        local.append(f"{r.untracked} untracked")
+    if r.conflicts:
+        local.append(f"[red]{r.conflicts} conflicts[/]")
+    branch = r.branch or f"[yellow]detached at {(r.head or '')[:8]}[/]"
+    upstream = r.upstream or "[dim]no upstream[/]"
+    return [r.name, branch, upstream, ", ".join(sync) or "[green]in sync[/]", ", ".join(local) or "clean"]
+
+
+def _print_repos(rows: list[git.RepoStatus]) -> None:
+    table = Table(header_style="bold")
+    for col in ("Repository", "Branch", "Tracks", "Remote", "Local"):
+        table.add_column(col)
+    for r in rows:
+        table.add_row(*_repo_line(r))
+    console.print(table)
+
+
+@git_app.command("status")
+def git_status(
+    project: ProjectArg, as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False
+) -> None:
+    """Branch, ahead/behind (as of the last fetch) and local changes of each addon repository."""
+    try:
+        out = repos.project_status(_project_file(project))
+    except git.GitError as exc:
+        raise _git_fail(exc) from exc
+    if as_json:
+        typer.echo(out.model_dump_json(indent=2))
+        return
+    if out.repos:
+        _print_repos(out.repos)
+    else:
+        console.print("No addon folder of this project is in a git repository.")
+    for folder in out.not_git:
+        console.print(f"[dim]Not in git: {folder}[/]", highlight=False)
+
+
+def _each(project: str, repo: str | None, action: Callable[[Path, str], git.RepoStatus]) -> None:
+    path = _project_file(project)
+    try:
+        names = [repo] if repo else [name for name, _, _ in repos.repos(path)]
+        done = [action(path, name) for name in names]
+    except git.GitError as exc:
+        raise _git_fail(exc) from exc
+    _print_repos(done)
+
+
+RepoArg = Annotated[str | None, typer.Argument(help="Repository name; all when left out")]
+
+
+@git_app.command("fetch")
+def git_fetch(project: ProjectArg, repo: RepoArg = None) -> None:
+    """Fetch the project's addon repositories."""
+    _each(project, repo, repos.fetch)
+
+
+@git_app.command("pull")
+def git_pull(project: ProjectArg, repo: RepoArg = None) -> None:
+    """Fast-forward the project's addon repositories (never merges or rebases)."""
+    _each(project, repo, repos.pull)
+
+
+@git_app.command("switch")
+def git_switch(
+    project: ProjectArg,
+    repo: Annotated[str, typer.Argument(help="Repository name")],
+    branch: Annotated[str, typer.Argument(help="Local branch, or a remote branch to track")],
+) -> None:
+    """Check out another branch in one addon repository."""
+    _each(project, repo, lambda path, name: repos.switch(path, name, branch))
 
 
 def _print_plan(plan: workspace.ImportPlan) -> None:

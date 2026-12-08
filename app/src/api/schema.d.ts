@@ -480,6 +480,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/git": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Git
+         * @description Branch, ahead/behind (as of the last fetch) and local changes of each addon repository.
+         */
+        get: operations["project_git_api_v1_projects__project_id__git_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/git/{repo}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Git Fetch */
+        post: operations["git_fetch_api_v1_projects__project_id__git__repo__fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/git/{repo}/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Git Pull
+         * @description Fast-forward only; local commits or changes in the way stop it.
+         */
+        post: operations["git_pull_api_v1_projects__project_id__git__repo__pull_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/git/{repo}/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Git Switch */
+        post: operations["git_switch_api_v1_projects__project_id__git__repo__switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions": {
         parameters: {
             query?: never;
@@ -988,6 +1062,16 @@ export interface components {
             status: "ready" | "needs_setup" | "unsupported";
             project: components["schemas"]["ProjectToml"];
         };
+        /** ProjectGitOut */
+        ProjectGitOut: {
+            /** Repos */
+            repos: components["schemas"]["RepoStatus"][];
+            /**
+             * Not Git
+             * @description Addon folders that are not in a git repository
+             */
+            not_git: string[];
+        };
         /** ProjectOut */
         ProjectOut: {
             /** Id */
@@ -1088,6 +1172,65 @@ export interface components {
              */
             enterprise_available: boolean;
         };
+        /**
+         * RepoStatus
+         * @description One addon repository, from `git status --porcelain=v2 --branch`.
+         */
+        RepoStatus: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /**
+             * Folders
+             * @description addons_path entries that live in this repository
+             */
+            folders: string[];
+            /**
+             * Branch
+             * @description None when HEAD is detached
+             */
+            branch: string | null;
+            /** Head */
+            head: string | null;
+            /** Upstream */
+            upstream: string | null;
+            /**
+             * Ahead
+             * @default 0
+             */
+            ahead: number;
+            /**
+             * Behind
+             * @default 0
+             */
+            behind: number;
+            /**
+             * Changed
+             * @description Tracked files with local changes
+             * @default 0
+             */
+            changed: number;
+            /**
+             * Untracked
+             * @default 0
+             */
+            untracked: number;
+            /**
+             * Conflicts
+             * @default 0
+             */
+            conflicts: number;
+            /** Last Commit */
+            last_commit?: string | null;
+            /** Last Commit At */
+            last_commit_at?: string | null;
+            /**
+             * Branches
+             * @description Local branches, then remote-only ones
+             */
+            branches?: string[];
+        };
         /** RestoreIn */
         RestoreIn: {
             /** File */
@@ -1156,6 +1299,11 @@ export interface components {
             created_at: string;
             /** Has Filestore */
             has_filestore: boolean;
+        };
+        /** SwitchIn */
+        SwitchIn: {
+            /** Branch */
+            branch: string;
         };
         /** SyncIn */
         SyncIn: {
@@ -2156,6 +2304,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_git_api_v1_projects__project_id__git_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    git_fetch_api_v1_projects__project_id__git__repo__fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    git_pull_api_v1_projects__project_id__git__repo__pull_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    git_switch_api_v1_projects__project_id__git__repo__switch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoStatus"];
                 };
             };
             /** @description Validation Error */
