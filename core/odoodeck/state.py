@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS versions (
     id INTEGER PRIMARY KEY, version TEXT NOT NULL, edition TEXT NOT NULL,
     source_path TEXT NOT NULL UNIQUE, enterprise_path TEXT, git_head TEXT, python TEXT
 );
+CREATE TABLE IF NOT EXISTS version_checks (
+    path TEXT PRIMARY KEY, behind INTEGER, checked_at TEXT NOT NULL, error_code TEXT, error TEXT
+);
 CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY, toml_path TEXT NOT NULL UNIQUE, http_port INTEGER, gevent_port INTEGER
 );

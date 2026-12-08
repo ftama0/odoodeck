@@ -1158,6 +1158,163 @@
         }
       }
     },
+    "/api/v1/versions": {
+      "get": {
+        "summary": "List Versions",
+        "description": "Registered Odoo sources with the commits-behind count from the last check.",
+        "operationId": "list_versions_api_v1_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VersionOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Versions Api V1 Versions Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Download Version",
+        "description": "Shallow-clone a series into <root>/odoo/<v> (and <root>/enterprise/<v>) and register it (job).",
+        "operationId": "download_version_api_v1_versions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/remote": {
+      "get": {
+        "summary": "Remote Versions",
+        "description": "Series on GitHub (16.0 and later) and whether Enterprise is reachable with the current access.",
+        "operationId": "remote_versions_api_v1_versions_remote_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/check": {
+      "post": {
+        "summary": "Check Versions",
+        "description": "Fetch each version's branch and count the commits it is behind (job).",
+        "operationId": "check_versions_api_v1_versions_check_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{version_id}/update": {
+      "post": {
+        "summary": "Update Version",
+        "description": "Fast-forward a version's trees (job). Local changes block it and are listed.",
+        "operationId": "update_version_api_v1_versions__version_id__update_post",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/enterprise/connect": {
+      "post": {
+        "summary": "Connect Enterprise",
+        "description": "One git call that lets Git Credential Manager show its GitHub sign-in (job).",
+        "operationId": "connect_enterprise_api_v1_versions_enterprise_connect_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}/cancel": {
       "post": {
         "summary": "Cancel Job",
@@ -1596,6 +1753,39 @@
           "filestore"
         ],
         "title": "DatabaseOut"
+      },
+      "DownloadIn": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition",
+            "default": "community"
+          },
+          "root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "DownloadIn"
       },
       "EnterpriseFound": {
         "properties": {
@@ -2456,6 +2646,92 @@
         "title": "ProjectToml",
         "description": "`project.toml`, schema 1. Paths are relative to the file, or absolute. Secrets never go here."
       },
+      "RemoteOut": {
+        "properties": {
+          "root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root",
+            "description": "Where downloads go: <root>\\odoo\\<v> and <root>\\enterprise\\<v>"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteVersion"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "enterprise_access": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "auth_required",
+              "error"
+            ],
+            "title": "Enterprise Access"
+          },
+          "enterprise_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root",
+          "versions",
+          "enterprise_access"
+        ],
+        "title": "RemoteOut"
+      },
+      "RemoteVersion": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "community",
+                  "enterprise"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "What is already registered for this series"
+          },
+          "enterprise_available": {
+            "type": "boolean",
+            "title": "Enterprise Available",
+            "description": "The Enterprise branch is visible with the current access"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "installed",
+          "enterprise_available"
+        ],
+        "title": "RemoteVersion"
+      },
       "RestoreIn": {
         "properties": {
           "file": {
@@ -2767,6 +3043,111 @@
         "type": "object",
         "title": "TomlServer"
       },
+      "TreeOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Kind"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "is_git": {
+            "type": "boolean",
+            "title": "Is Git",
+            "description": "The folder is the top of its own git repository"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head"
+          },
+          "shallow": {
+            "type": "boolean",
+            "title": "Shallow",
+            "default": false
+          },
+          "behind": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Behind",
+            "description": "Commits behind origin at the last check; None until checked"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "path",
+          "exists",
+          "is_git"
+        ],
+        "title": "TreeOut"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2880,6 +3261,52 @@
           "source_path"
         ],
         "title": "VersionFound"
+      },
+      "VersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition"
+          },
+          "python": {
+            "type": "string",
+            "title": "Python"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects",
+            "description": "Registered projects whose project.toml points at this source"
+          },
+          "trees": {
+            "items": {
+              "$ref": "#/components/schemas/TreeOut"
+            },
+            "type": "array",
+            "title": "Trees"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "edition",
+          "python",
+          "projects",
+          "trees"
+        ],
+        "title": "VersionOut"
       }
     }
   }

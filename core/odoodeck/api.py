@@ -15,7 +15,21 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from odoodeck import __version__, credentials, db, envs, gitignore, health, paths, projects, settings, state, workspace
+from odoodeck import (
+    __version__,
+    credentials,
+    db,
+    envs,
+    git,
+    gitignore,
+    health,
+    paths,
+    projects,
+    settings,
+    state,
+    versions,
+    workspace,
+)
 from odoodeck.db import backups, snapshots
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
@@ -125,6 +139,12 @@ class RestoreIn(BaseModel):
     link: bool = True
 
 
+class DownloadIn(BaseModel):
+    version: str  # a series branch, such as "18.0"
+    edition: Literal["community", "enterprise"] = "community"  # enterprise also clones community if missing
+    root: str | None = None  # default: the last imported workspace
+
+
 class ScanIn(BaseModel):
     path: str
 
@@ -175,6 +195,33 @@ def db_problem(exc: db.DbError) -> "ProblemError":
 
 
 def job_error(exc: db.DbError | RunnerError | envs.EnvError) -> JobError:
+    return JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title, exc.code)
+
+
+GIT_STATUS = {
+    "GIT_MISSING": 503,
+    "GIT_AUTH_REQUIRED": 403,
+    "GIT_NETWORK": 502,
+    "GIT_FAILED": 502,
+    "GIT_NOT_FAST_FORWARD": 409,
+    "GIT_DETACHED": 409,
+    "GIT_NO_UPSTREAM": 409,
+    "GIT_DIRTY": 409,
+    "GIT_REPO_NOT_FOUND": 404,
+    "VERSION_NOT_FOUND": 404,
+    "VERSION_EXISTS": 409,
+    "VERSION_BUSY": 409,
+    "VERSION_NOT_GIT": 409,
+    "VERSION_UNSUPPORTED": 422,
+}
+
+
+def git_problem(exc: git.GitError | versions.VersionError) -> "ProblemError":
+    fix = {"action": "connect_enterprise", "label": "Connect Enterprise"} if exc.code == "GIT_AUTH_REQUIRED" else None
+    return ProblemError(GIT_STATUS.get(exc.code, 422), exc.code, exc.title, exc.detail, fix)
+
+
+def git_job_error(exc: git.GitError | versions.VersionError) -> JobError:
     return JobError(f"{exc.title}. {exc.detail}" if exc.detail else exc.title, exc.code)
 
 
@@ -620,6 +667,80 @@ def create_app(
                 return workspace.apply(plan, conn, body.project_ids, body.overwrite)
             except workspace.UnknownProjects as exc:
                 raise ProblemError(422, "UNKNOWN_PROJECTS", "Some projects are not in the plan", str(exc)) from exc
+
+    @v1.get("/versions")
+    def list_versions() -> list[versions.VersionOut]:
+        """Registered Odoo sources with the commits-behind count from the last check."""
+        with closing(state.connect()) as conn:
+            return versions.list_versions(conn)
+
+    @v1.get("/versions/remote")
+    def remote_versions() -> versions.RemoteOut:
+        """Series on GitHub (16.0 and later) and whether Enterprise is reachable with the current access."""
+        with closing(state.connect()) as conn:
+            try:
+                return versions.remote(conn)
+            except git.GitError as exc:
+                raise git_problem(exc) from exc
+
+    def version_job(kind: str, work: Callable[[JobContext], Any]) -> JobOut:
+        def run_it(ctx: JobContext) -> Any:
+            try:
+                return work(ctx)
+            except (git.GitError, versions.VersionError) as exc:
+                raise git_job_error(exc) from exc
+
+        return JobOut.model_validate(jobs.submit(kind, run_it).to_dict())
+
+    @v1.post("/versions", status_code=202)
+    def download_version(body: DownloadIn) -> JobOut:
+        """Shallow-clone a series into <root>/odoo/<v> (and <root>/enterprise/<v>) and register it (job)."""
+        with closing(state.connect()) as conn:
+            root = body.root or versions.default_root(conn)
+        if not root or not Path(root).is_absolute():
+            raise ProblemError(422, "NO_ROOT", "Choose a folder for Odoo sources", detail=root)
+        if (versions.major(body.version) or 0) < versions.MIN_MAJOR:
+            raise git_problem(versions.VersionError("VERSION_UNSUPPORTED", f"{body.version} is not supported"))
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            with closing(state.connect()) as conn:
+                return versions.download(conn, body.version, body.edition, Path(root), ctx.progress).model_dump()
+
+        return version_job("versions.download", work)
+
+    @v1.post("/versions/check", status_code=202)
+    def check_versions() -> JobOut:
+        """Fetch each version's branch and count the commits it is behind (job)."""
+
+        def work(ctx: JobContext) -> list[dict[str, Any]]:
+            with closing(state.connect()) as conn:
+                return [v.model_dump() for v in versions.check(conn, ctx.progress)]
+
+        return version_job("versions.check", work)
+
+    @v1.post("/versions/{version_id}/update", status_code=202)
+    def update_version(version_id: int) -> JobOut:
+        """Fast-forward a version's trees (job). Local changes block it and are listed."""
+        with closing(state.connect()) as conn:
+            if conn.execute("SELECT 1 FROM versions WHERE id = ?", (version_id,)).fetchone() is None:
+                raise ProblemError(404, "VERSION_NOT_FOUND", f"No version {version_id}")
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            with closing(state.connect()) as conn:
+                return versions.update(conn, version_id, ctx.progress).model_dump()
+
+        return version_job("versions.update", work)
+
+    @v1.post("/versions/enterprise/connect", status_code=202)
+    def connect_enterprise() -> JobOut:
+        """One git call that lets Git Credential Manager show its GitHub sign-in (job)."""
+
+        def work(_ctx: JobContext) -> dict[str, bool]:
+            with closing(state.connect()) as conn:
+                versions.connect_enterprise(conn)
+            return {"connected": True}
+
+        return version_job("versions.connect", work)
 
     @v1.post("/jobs/{job_id}/cancel")
     def cancel_job(job_id: str) -> dict[str, Any]:

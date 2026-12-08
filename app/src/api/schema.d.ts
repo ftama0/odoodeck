@@ -480,6 +480,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Versions
+         * @description Registered Odoo sources with the commits-behind count from the last check.
+         */
+        get: operations["list_versions_api_v1_versions_get"];
+        put?: never;
+        /**
+         * Download Version
+         * @description Shallow-clone a series into <root>/odoo/<v> (and <root>/enterprise/<v>) and register it (job).
+         */
+        post: operations["download_version_api_v1_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remote Versions
+         * @description Series on GitHub (16.0 and later) and whether Enterprise is reachable with the current access.
+         */
+        get: operations["remote_versions_api_v1_versions_remote_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Versions
+         * @description Fetch each version's branch and count the commits it is behind (job).
+         */
+        post: operations["check_versions_api_v1_versions_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{version_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update Version
+         * @description Fast-forward a version's trees (job). Local changes block it and are listed.
+         */
+        post: operations["update_version_api_v1_versions__version_id__update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/enterprise/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Enterprise
+         * @description One git call that lets Git Credential Manager show its GitHub sign-in (job).
+         */
+        post: operations["connect_enterprise_api_v1_versions_enterprise_connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/cancel": {
         parameters: {
             query?: never;
@@ -653,6 +757,19 @@ export interface components {
              * @default 0
              */
             snapshots: number;
+        };
+        /** DownloadIn */
+        DownloadIn: {
+            /** Version */
+            version: string;
+            /**
+             * Edition
+             * @default community
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            /** Root */
+            root?: string | null;
         };
         /** EnterpriseFound */
         EnterpriseFound: {
@@ -939,6 +1056,38 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** RemoteOut */
+        RemoteOut: {
+            /**
+             * Root
+             * @description Where downloads go: <root>\odoo\<v> and <root>\enterprise\<v>
+             */
+            root: string | null;
+            /** Versions */
+            versions: components["schemas"]["RemoteVersion"][];
+            /**
+             * Enterprise Access
+             * @enum {string}
+             */
+            enterprise_access: "ok" | "auth_required" | "error";
+            /** Enterprise Error */
+            enterprise_error?: string | null;
+        };
+        /** RemoteVersion */
+        RemoteVersion: {
+            /** Version */
+            version: string;
+            /**
+             * Installed
+             * @description What is already registered for this series
+             */
+            installed: ("community" | "enterprise") | null;
+            /**
+             * Enterprise Available
+             * @description The Enterprise branch is visible with the current access
+             */
+            enterprise_available: boolean;
+        };
         /** RestoreIn */
         RestoreIn: {
             /** File */
@@ -1056,6 +1205,43 @@ export interface components {
             /** Dev */
             dev?: string[];
         };
+        /** TreeOut */
+        TreeOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "community" | "enterprise";
+            /** Path */
+            path: string;
+            /** Exists */
+            exists: boolean;
+            /**
+             * Is Git
+             * @description The folder is the top of its own git repository
+             */
+            is_git: boolean;
+            /** Branch */
+            branch?: string | null;
+            /** Head */
+            head?: string | null;
+            /**
+             * Shallow
+             * @default false
+             */
+            shallow: boolean;
+            /**
+             * Behind
+             * @description Commits behind origin at the last check; None until checked
+             */
+            behind?: number | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error */
+            error?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1090,6 +1276,27 @@ export interface components {
             git_head?: string | null;
             /** Min Python */
             min_python?: string | null;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: string;
+            /**
+             * Edition
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            /** Python */
+            python: string;
+            /**
+             * Projects
+             * @description Registered projects whose project.toml points at this source
+             */
+            projects: number;
+            /** Trees */
+            trees: components["schemas"]["TreeOut"][];
         };
     };
     responses: never;
@@ -1958,6 +2165,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_v1_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"][];
+                };
+            };
+        };
+    };
+    download_version_api_v1_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remote_versions_api_v1_versions_remote_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteOut"];
+                };
+            };
+        };
+    };
+    check_versions_api_v1_versions_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+        };
+    };
+    update_version_api_v1_versions__version_id__update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_enterprise_api_v1_versions_enterprise_connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
         };

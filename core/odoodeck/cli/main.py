@@ -2,8 +2,10 @@
 
 import json
 import secrets
+import sqlite3
 import time
 import webbrowser
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import Annotated
@@ -18,12 +20,14 @@ from odoodeck import (
     credentials,
     db,
     envs,
+    git,
     health,
     paths,
     ports,
     projects,
     settings,
     state,
+    versions,
     workspace,
 )
 from odoodeck.db import backups, snapshots
@@ -537,6 +541,161 @@ def db_snapshot_drop(
 
 PROJECT_STATUS = {"ready": "green", "needs_setup": "yellow", "unsupported": "red"}
 SEVERITY_STYLE = {"warning": "yellow", "error": "red"}
+
+
+versions_app = typer.Typer(no_args_is_help=True, help="Odoo source versions.")
+app.add_typer(versions_app, name="versions")
+
+
+def _git_fail(exc: git.GitError | versions.VersionError) -> typer.Exit:
+    console.print(f"[red]{exc.title}[/]" + (f"\n{exc.detail}" if exc.detail else ""), highlight=False)
+    if exc.code == "GIT_AUTH_REQUIRED":
+        console.print("Run [bold]odoodeck versions connect[/] to sign in to GitHub.")
+    return typer.Exit(1)
+
+
+def _steps() -> Callable[[float, str], None]:
+    """Progress for git transfers: a line per phase and per 10%, not per percent."""
+    last: dict[str, int] = {}
+
+    def show(_f: float, message: str) -> None:
+        phase, _, pct = message.rpartition(" ")
+        if pct.endswith("%") and pct[:-1].isdigit():
+            step = int(pct[:-1]) // 10
+            if last.get(phase) == step:
+                return
+            last[phase] = step
+        console.print(f"  [dim]{message}[/]", highlight=False)
+
+    return show
+
+
+def _version_id(conn: sqlite3.Connection, ref: str) -> int:
+    rows = [v for v in versions.list_versions(conn) if str(v.id) == ref or v.version == ref]
+    if len(rows) != 1:
+        why = f"{ref} matches {len(rows)} versions; use the id" if rows else f"No version {ref}"
+        console.print(f"[red]{why}[/]")
+        raise typer.Exit(2)
+    return rows[0].id
+
+
+def _behind(t: versions.TreeOut) -> str:
+    if not t.exists:
+        return "[red]missing[/]"
+    if not t.is_git:
+        return "[dim]not a git checkout[/]"
+    if t.error:
+        return f"[red]{t.error}[/]"
+    if t.behind is None:
+        return "[dim]not checked[/]"
+    return "[green]up to date[/]" if t.behind == 0 else f"[yellow]{t.behind} behind[/]"
+
+
+def _print_versions(rows: list[versions.VersionOut]) -> None:
+    table = Table(header_style="bold")
+    for col in ("Id", "Version", "Edition", "Python", "Projects", "Location", "Status"):
+        table.add_column(col)
+    for v in rows:
+        for i, t in enumerate(v.trees):
+            first = i == 0
+            table.add_row(
+                str(v.id) if first else "",
+                v.version if first else "",
+                v.edition if first else "",
+                v.python if first else "",
+                str(v.projects) if first else "",
+                t.path,
+                _behind(t),
+            )
+    console.print(table)
+
+
+@versions_app.command("list")
+def versions_list(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+    """Installed versions with the commits-behind count from the last check."""
+    with closing(state.connect()) as conn:
+        rows = versions.list_versions(conn)
+    if as_json:
+        typer.echo(json.dumps([r.model_dump() for r in rows], indent=2))
+        return
+    if not rows:
+        console.print("No versions yet. Import a workspace or run [bold]odoodeck versions download 18.0[/].")
+        return
+    _print_versions(rows)
+
+
+@versions_app.command("check")
+def versions_check() -> None:
+    """Fetch each version's branch and count the commits it is behind."""
+    with closing(state.connect()) as conn:
+        _print_versions(versions.check(conn, _show))
+
+
+@versions_app.command("remote")
+def versions_remote(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+    """Series available on GitHub, 16.0 and later."""
+    with closing(state.connect()) as conn:
+        try:
+            out = versions.remote(conn)
+        except git.GitError as exc:
+            raise _git_fail(exc) from exc
+    if as_json:
+        typer.echo(out.model_dump_json(indent=2))
+        return
+    table = Table(header_style="bold")
+    for col in ("Version", "Installed", "Enterprise"):
+        table.add_column(col)
+    for v in out.versions:
+        ent = "available" if v.enterprise_available else ("no access" if out.enterprise_access != "ok" else "-")
+        table.add_row(v.version, v.installed or "", ent)
+    console.print(table)
+    if out.enterprise_access == "auth_required":
+        console.print("Enterprise needs GitHub access: run [bold]odoodeck versions connect[/].")
+    elif out.enterprise_access == "error":
+        console.print(f"[yellow]Enterprise could not be checked:[/] {out.enterprise_error}", highlight=False)
+
+
+@versions_app.command("download")
+def versions_download(
+    version: Annotated[str, typer.Argument(help="Series, such as 18.0")],
+    enterprise: Annotated[bool, typer.Option("--enterprise", help="Also clone Enterprise")] = False,
+    root: Annotated[Path | None, typer.Option("--root", help="Folder for odoo\\<v> and enterprise\\<v>")] = None,
+) -> None:
+    """Shallow-clone an Odoo series from GitHub and register it."""
+    with closing(state.connect()) as conn:
+        folder = str(root.resolve()) if root else versions.default_root(conn)
+        if not folder:
+            console.print("[red]No workspace yet.[/] Pass --root <folder>.")
+            raise typer.Exit(2)
+        try:
+            out = versions.download(conn, version, "enterprise" if enterprise else "community", Path(folder), _steps())
+        except (git.GitError, versions.VersionError) as exc:
+            raise _git_fail(exc) from exc
+    console.print(f"[green]Downloaded {out.version}[/] to {out.source_path}", highlight=False)
+    if out.enterprise_path:
+        console.print(f"Enterprise in {out.enterprise_path}", highlight=False)
+
+
+@versions_app.command("update")
+def versions_update(version: Annotated[str, typer.Argument(help="Version id or series")]) -> None:
+    """Fast-forward a version's sources. Local changes stop it."""
+    with closing(state.connect()) as conn:
+        try:
+            out = versions.update(conn, _version_id(conn, version), _steps())
+        except (git.GitError, versions.VersionError) as exc:
+            raise _git_fail(exc) from exc
+    console.print("\n".join(out.updated) if out.updated else f"{out.version} was already up to date")
+
+
+@versions_app.command("connect")
+def versions_connect() -> None:
+    """Sign in to GitHub for Enterprise through Git Credential Manager."""
+    with closing(state.connect()) as conn:
+        try:
+            versions.connect_enterprise(conn)
+        except git.GitError as exc:
+            raise _git_fail(exc) from exc
+    console.print("[green]Enterprise is reachable[/]")
 
 
 def _print_plan(plan: workspace.ImportPlan) -> None:
