@@ -6,6 +6,7 @@ import { AlertTriangle, ExternalLink, FolderOpen, GitBranch, Play, RotateCw, Squ
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DatabaseDetail from "../components/DatabaseDetail.vue";
+import GitPanel from "../components/GitPanel.vue";
 import LogDock from "../components/LogDock.vue";
 import DButton from "../components/ui/DButton.vue";
 import DTabs from "../components/ui/DTabs.vue";
@@ -24,7 +25,7 @@ const TABS = [
   { id: "logs", label: "Logs" },
   { id: "modules", label: "Modules", disabled: "Arrives with smart upgrade" },
   { id: "database", label: "Database" },
-  { id: "git", label: "Git", disabled: "Arrives in a later milestone" },
+  { id: "git", label: "Git" },
   { id: "config", label: "Configuration", disabled: "Arrives in a later milestone" },
 ];
 
@@ -369,6 +370,8 @@ watch(id, () => {
           <RouterLink to="/databases">Databases</RouterLink>.
         </p>
       </template>
+
+      <GitPanel v-else-if="tab === 'git'" :project-id="project.id" />
     </div>
 
     <LogDock v-if="tab !== 'logs'" :project-id="project.id" :running="active" />

@@ -35,6 +35,12 @@ export function connectLive(queryClient: QueryClient) {
         void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
         void queryClient.invalidateQueries({ queryKey: ["project"] }); // a create or restore may link one
       }
+      if (kind.startsWith("versions.")) {
+        void queryClient.invalidateQueries({ queryKey: ["versions"] });
+        // A download changes what is installed; a sign-in changes what Enterprise shows.
+        if (kind === "versions.download" || kind === "versions.connect")
+          void queryClient.invalidateQueries({ queryKey: ["versions-remote"] });
+      }
     }
   });
 }

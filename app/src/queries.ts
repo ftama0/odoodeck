@@ -107,3 +107,44 @@ export function useSnapshots(name: Ref<string>) {
     },
   });
 }
+
+export function useVersions() {
+  return useQuery({
+    queryKey: ["versions"],
+    enabled: computed(() => api.value !== null),
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/versions");
+      if (error || !data) throw coreError(error, "The version list did not load");
+      return data;
+    },
+  });
+}
+
+/** Series on GitHub: one network call, so kept for 10 minutes and asked again only on demand. */
+export function useRemoteVersions() {
+  return useQuery({
+    queryKey: ["versions-remote"],
+    enabled: computed(() => api.value !== null),
+    staleTime: 600_000,
+    retry: (failures, error) => !(error instanceof CoreError && error.code) && failures < 2,
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/versions/remote");
+      if (error || !data) throw coreError(error, "GitHub did not answer");
+      return data;
+    },
+  });
+}
+
+export function useProjectGit(id: Ref<number>) {
+  return useQuery({
+    queryKey: ["git", id],
+    enabled: computed(() => api.value !== null),
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/projects/{project_id}/git", {
+        params: { path: { project_id: id.value } },
+      });
+      if (error || !data) throw coreError(error, "The repositories did not load");
+      return data;
+    },
+  });
+}

@@ -343,6 +343,8 @@ def _download(conn: sqlite3.Connection, version: str, edition: Edition, root: Pa
                 _register(conn, version, community, None)
             raise
     progress(1.0, "Registering")
+    for fresh in ([community] if row is None else []) + ([enterprise] if enterprise else []):
+        _record(conn, fresh, 0)  # a fresh clone is up to date
     if row is None:
         vid = _register(conn, version, community, enterprise)
     else:

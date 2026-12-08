@@ -87,7 +87,7 @@ def test_download_community_then_enterprise(github, tmp_path):
         [v] = versions.list_versions(c)
         assert (v.version, v.edition, v.python) == ("18.0", "community", "3.12")
         [tree] = v.trees
-        assert (tree.is_git, tree.shallow, tree.branch) == (True, True, "18.0")
+        assert (tree.is_git, tree.shallow, tree.branch, tree.behind) == (True, True, "18.0", 0)
 
         with pytest.raises(versions.VersionError) as again:
             versions.download(c, "18.0", "community", root, noop)

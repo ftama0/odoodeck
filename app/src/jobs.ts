@@ -20,6 +20,7 @@ type Started = { data?: Job; error?: unknown };
 export function useJobRunner<K extends string>() {
   const busy = ref<K | null>(null);
   const progress = ref("");
+  const fraction = ref(0);
   const problem = ref<Problem | null>(null);
 
   /** Start a job and wait for it. Returns the finished job, or null when it could not start or failed. */
@@ -27,13 +28,17 @@ export function useJobRunner<K extends string>() {
     problem.value = null;
     busy.value = kind;
     progress.value = "";
+    fraction.value = 0;
     try {
       const { data, error } = await start();
       if (error || !data) {
         problem.value = asProblem(error, fallback);
         return null;
       }
-      const job = await waitForJob(data.id, (j) => (progress.value = j.message ?? progress.value));
+      const job = await waitForJob(data.id, (j) => {
+        progress.value = j.message ?? progress.value;
+        fraction.value = j.progress;
+      });
       if (job.state !== "done") {
         problem.value = { code: job.error_code ?? undefined, title: job.error ?? fallback };
         return null;
@@ -47,5 +52,5 @@ export function useJobRunner<K extends string>() {
     }
   }
 
-  return { busy, progress, problem, run };
+  return { busy, progress, fraction, problem, run };
 }

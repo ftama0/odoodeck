@@ -34,7 +34,9 @@ const groups = computed(() => {
 <template>
   <aside class="sidebar">
     <nav aria-label="Sections" class="nav">
-      <span class="item disabled" title="Arrives in M4"><Layers :size="16" /><span class="grow">Odoo versions</span></span>
+      <RouterLink to="/versions" class="item" active-class="active">
+        <Layers :size="16" /><span class="grow">Odoo versions</span>
+      </RouterLink>
       <RouterLink to="/databases" class="item" :class="{ active: route.path.startsWith('/databases') }">
         <Database :size="16" /><span class="grow">Databases</span>
       </RouterLink>
