@@ -1,11 +1,15 @@
 // Core events into caches and stores, so no screen polls (spec: GUI, State).
 import type { QueryClient } from "@tanstack/vue-query";
 import type { components } from "./api/schema";
+import { reactive } from "vue";
 import { onEvent } from "./events";
 import { type LogEntry, useLogs } from "./stores/logs";
 
 export type ProjectOut = components["schemas"]["ProjectOut"];
 export type InstanceOut = components["schemas"]["InstanceOut"];
+
+/** Jobs the core is running now, id -> kind (the updater waits for some of them). */
+export const activeJobs = reactive(new Map<string, string>());
 
 export function connectLive(queryClient: QueryClient) {
   const logs = useLogs();
@@ -29,7 +33,11 @@ export function connectLive(queryClient: QueryClient) {
     } else if (event.type === "upgrade.changes") {
       const { project_id } = event.data as { project_id: number };
       void queryClient.invalidateQueries({ queryKey: ["upgrade-plan", project_id] });
+    } else if (event.type === "job.progress") {
+      const job = event.data as { id: string; kind: string; state: string };
+      if (job.state === "running" || job.state === "queued") activeJobs.set(job.id, job.kind);
     } else if (event.type === "job.done" || event.type === "job.failed") {
+      activeJobs.delete((event.data as { id: string }).id);
       // A sync or start may have changed the env state shown in the project list.
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       const kind = (event.data as { kind?: string }).kind ?? "";

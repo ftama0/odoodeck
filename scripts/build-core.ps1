@@ -22,7 +22,10 @@ try {
     $uvBin = uv run python -c "import uv; print(uv.find_uv_bin())"
     if ($LASTEXITCODE -ne 0 -or -not $uvBin) { throw 'could not locate the pinned uv binary' }
     Copy-Item $uvBin .\dist\odoodeck-core\uv.exe -Force
+    # The same program under the name people type: the installer can put this folder on PATH.
+    Copy-Item .\dist\odoodeck-core\odoodeck-core.exe .\dist\odoodeck-core\odoodeck.exe -Force
     Invoke-Native 'the built core' { & .\dist\odoodeck-core\odoodeck-core.exe version }
+    Invoke-Native 'the odoodeck command' { & .\dist\odoodeck-core\odoodeck.exe version }
 } finally {
     Pop-Location
 }

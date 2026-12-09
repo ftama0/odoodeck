@@ -4,7 +4,11 @@ import SideBar from "./components/SideBar.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TitleBar from "./components/TitleBar.vue";
 import StatusDot from "./components/ui/StatusDot.vue";
+import { onMounted } from "vue";
 import { coreStatus } from "./core";
+import { watchForUpdates } from "./updater";
+
+onMounted(watchForUpdates);
 </script>
 
 <template>

@@ -1,0 +1,110 @@
+name: Release
+
+# Builds the Windows installers for a version tag (v0.2.0, v0.2.0-beta.1) and attaches them, with the signed
+# updater manifest (latest.json), to a DRAFT GitHub Release. Nothing is public until someone publishes the draft.
+#
+# Secrets:
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  updater signature (required)
+#   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET           Azure Trusted Signing (optional: unsigned without)
+#   AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_CERT_PROFILE
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+      AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match app version $version" }
+
+      - name: Updater key is set
+        shell: pwsh
+        run: |
+          $key = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
+          if (-not $key -or $key -like 'REPLACE_WITH*') { throw 'Put the updater public key in plugins.updater.pubkey (npx tauri signer generate).' }
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'The TAURI_SIGNING_PRIVATE_KEY secret is missing.' }
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+
+      - name: Build the core
+        shell: pwsh
+        run: ./scripts/build-core.ps1
+
+      - name: Decide on code signing
+        id: signing
+        shell: pwsh
+        run: |
+          $on = [bool]($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ENDPOINT -and $env:AZURE_SIGNING_ACCOUNT -and $env:AZURE_CERT_PROFILE)
+          "enabled=$($on.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if (-not $on) { Write-Host "::warning::Azure Trusted Signing secrets are not set; the installers are unsigned." }
+
+      - name: Sign the core
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          cargo install trusted-signing-cli --locked
+          foreach ($exe in 'odoodeck-core.exe', 'odoodeck.exe') {
+            trusted-signing-cli -e $env:AZURE_SIGNING_ENDPOINT -a $env:AZURE_SIGNING_ACCOUNT -c $env:AZURE_CERT_PROFILE -d OdooDeck "core/dist/odoodeck-core/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "signing $exe failed" }
+          }
+          # The app binary and the installers are signed by the Tauri bundler with the same tool.
+          $cmd = "trusted-signing-cli -e $env:AZURE_SIGNING_ENDPOINT -a $env:AZURE_SIGNING_ACCOUNT -c $env:AZURE_CERT_PROFILE -d OdooDeck %1"
+          @{ bundle = @{ windows = @{ signCommand = $cmd } } } | ConvertTo-Json -Depth 5 | Set-Content app/src-tauri/tauri.signing.conf.json
+
+      - run: npm ci
+        working-directory: app
+
+      - name: Build and draft the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: OdooDeck __VERSION__
+          releaseBody: "Windows installers for OdooDeck __VERSION__. OdooDeck is not affiliated with or endorsed by Odoo S.A."
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: >-
+            --config src-tauri/tauri.release.conf.json
+            --config src-tauri/tauri.updater.conf.json
+            ${{ steps.signing.outputs.enabled == 'true' && '--config src-tauri/tauri.signing.conf.json' || '' }}
+
+      - name: Installers stay under 80 MB
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem app/src-tauri/target/release/bundle -Recurse -Include *.exe, *.msi
+          $files | Format-Table Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } }
+          $big = $files | Where-Object Length -gt 80MB
+          if ($big) { throw "Over 80 MB: $($big.Name -join ', ')" }

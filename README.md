@@ -1,12 +1,83 @@
 # OdooDeck
 
-A desktop app for running Odoo on Windows: Odoo versions, projects, instances and databases in one window,
-for Odoo 16.0 and later.
+A desktop app for running Odoo on Windows: Odoo versions, projects, instances, databases and smart upgrades in
+one window, for Odoo 16.0 and later.
 
-> OdooDeck is an independent open-source project. It is not affiliated with or endorsed by Odoo S.A.
+> **Not affiliated with Odoo S.A.** OdooDeck is an independent open-source project. It is not affiliated with or
+> endorsed by Odoo S.A. "Odoo" is a trademark of Odoo S.A.
 
-**Status:** milestone M0 (foundations). The window starts the core and shows health checks; importing a
-workspace arrives in M1.
+**Status:** beta (milestone M5). Import an existing workspace, run instances, manage databases and snapshots,
+download and update Odoo versions, work with addon repositories, and upgrade only the modules that changed.
+
+## Install
+
+Download `OdooDeck_<version>_x64-setup.exe` (or the `.msi`) from the
+[latest release](https://github.com/ftama0/odoodeck/releases/latest). It installs for your user only and needs no
+administrator rights. At the end it offers to put the `odoodeck` command on your PATH; for a silent install,
+`/S /ADDTOPATH` does the same.
+
+Bring your own:
+
+| Tool | Why |
+| --- | --- |
+| PostgreSQL | Odoo's database server. Not bundled. |
+| git | Downloading and updating Odoo versions, addon repositories, smart upgrade. |
+| wkhtmltopdf | PDF reports in Odoo. |
+
+Python comes through the bundled [uv](https://docs.astral.sh/uv/); you do not need to install it. The Health screen
+(or `odoodeck health --fix`) checks all of this and offers fixes.
+
+OdooDeck keeps its own data (`state.db`, logs, the Python it manages) in `%LOCALAPPDATA%\OdooDeck`. Uninstalling
+keeps that folder unless you tick **Delete the application data**. Your projects, Odoo sources and databases are
+never touched by an uninstall.
+
+Updates: OdooDeck checks the latest release in the background and shows **Update to x.y.z** in the status bar.
+Nothing installs until you confirm, and never while an upgrade or a restore is running.
+
+## Use
+
+Press **Ctrl K** for the command palette. Other shortcuts:
+
+| Keys | Does |
+| --- | --- |
+| Ctrl Shift U | Smart upgrade of the current project |
+| Ctrl Shift R | Restart the current project's Odoo |
+| Ctrl Shift S | Snapshot the current project's database |
+| Ctrl J | Show or hide the log dock |
+| Ctrl 1–9 | Open the nth project in the sidebar |
+
+### Smart upgrade
+
+OdooDeck remembers the commit of each addon repository at the last successful upgrade of each database. It
+compares that with your working tree, committed or not. Each changed module gets one of these actions:
+
+| Action | When a changed file is |
+| --- | --- |
+| Upgrade (`-u`) | `__manifest__.py`, a data file the manifest lists, `security/`, `i18n/`, a new or removed Python file, or a model class whose fields, `_name`, `_inherit` or constraints changed |
+| Restart | Python changed only inside method bodies |
+| Refresh | only `static/` files: hard-refresh the browser |
+| Nothing | `tests/`, docs, `README*`, or a module the database does not have installed |
+
+The run takes a snapshot first (on by default), stops Odoo, runs `-u <modules> --stop-after-init`, then starts
+Odoo again. If it fails, Odoo stays stopped, the log stays in view, and you can roll back to the snapshot.
+
+### CLI
+
+Everything the window does, the `odoodeck` command does too. Commands that control instances talk to the running
+app.
+
+```powershell
+odoodeck scan D:\Applications\odoo            # show the import plan; --apply to import
+odoodeck start my_project                      # also: stop, restart, logs -f, open
+odoodeck upgrade my_project --plan             # what changed and what it needs
+odoodeck upgrade my_project                    # snapshot, -u the changed modules, start again
+odoodeck db snapshot my_db -m "before import"  # also: list, create, drop, backup, restore, rollback
+odoodeck versions download 18.0 --enterprise   # also: list, remote, check, update
+odoodeck git status my_project                 # also: fetch, pull, switch
+odoodeck health --fix
+```
+
+Run `odoodeck --help` or `odoodeck <command> --help` for the rest.
 
 ## Layout
 
@@ -39,6 +110,13 @@ cd app; npm run tauri build -- --config src-tauri/tauri.release.conf.json
 ```
 
 After changing the core API, regenerate the TypeScript types with `npm run gen:api` in `app/`.
+
+## Release
+
+Pushing a tag `v<version>` that matches `version` in `app/src-tauri/tauri.conf.json` runs
+`.github/workflows/release.yml`. It builds the installers, signs them with Azure Trusted Signing when those
+secrets are set, signs the updater manifest, and attaches everything to a **draft** release. Publish the draft to
+ship it; the updater only sees published releases.
 
 ## Licence
 

@@ -2,7 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
-      "../../core/dist/odoodeck-core/": "core/"
+      "../../core/dist/odoodeck-core/": "core/",
+      "windows/odoodeck-path.ps1": "odoodeck-path.ps1"
     }
   }
 }

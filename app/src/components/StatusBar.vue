@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { coreStatus } from "../core";
 import { useHealth, useProjects } from "../queries";
+import { available, blockedBy, installing, installUpdate, updateError } from "../updater";
 import StatusDot from "./ui/StatusDot.vue";
 
 const health = useHealth();
@@ -31,11 +32,45 @@ const core = computed(() => {
       <StatusDot :status="running.length ? 'ok' : 'idle'" />{{ instances.text }}
     </span>
     <span class="grow" />
+    <span v-if="updateError" class="update-err" :title="updateError">Update failed: {{ updateError }}</span>
+    <button
+      v-if="available"
+      type="button"
+      class="update"
+      :disabled="installing"
+      :title="blockedBy ? `Installs once ${blockedBy} has finished` : `Install OdooDeck ${available.version}`"
+      @click="installUpdate"
+    >
+      {{ installing ? "Downloading update…" : `Update to ${available.version}` }}
+    </button>
     <span>OdooDeck {{ health.data.value?.version ?? "" }}</span>
   </footer>
 </template>
 
 <style scoped>
+.update {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.update:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.update-err {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--err-text);
+}
 .statusbar {
   display: flex;
   align-items: center;

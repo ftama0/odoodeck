@@ -10,3 +10,4 @@ __pycache__/
 
 # Generated session files never belong in the repo
 .odoodeck/
+app/src-tauri/tauri.signing.conf.json
