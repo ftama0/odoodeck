@@ -91,6 +91,8 @@ def test_conf_order_values_and_secrets(tmp_path, memory_keyring):
     credentials.set_pg_password("odoo", "pg-secret")
     credentials.set_master_password("master-secret")
     project_file, project = make_toml(tmp_path)
+    (tmp_path / "src" / "addons").mkdir(parents=True)
+    (tmp_path / "src" / "odoo" / "addons").mkdir(parents=True)
     conf = odoo_conf.build(project_file, project, 8070, 8270)
     src, root = (tmp_path / "src").resolve(), tmp_path.resolve()
     assert conf.options["addons_path"].split(",") == [
@@ -110,6 +112,16 @@ def test_conf_order_values_and_secrets(tmp_path, memory_keyring):
     path = odoo_conf.write(conf)
     assert path == project_file.parent / ".odoodeck" / "odoo.conf"
     assert "admin_passwd = master-secret" in path.read_text()
+
+
+def test_a_core_addons_folder_the_source_lacks_is_left_out(tmp_path):
+    # A packaged source (the Enterprise tarball layout) has odoo/addons but no top-level addons/.
+    project_file, project = make_toml(tmp_path)
+    (tmp_path / "src" / "odoo" / "addons").mkdir(parents=True)
+    conf = odoo_conf.build(project_file, project, 8070, 8270)
+    folders = conf.options["addons_path"].split(",")
+    assert folders[0] == str((tmp_path / "src" / "odoo" / "addons").resolve())
+    assert str((tmp_path / "src" / "addons").resolve()) not in folders
 
 
 def test_community_leaves_enterprise_out_and_no_secret_no_line(tmp_path):

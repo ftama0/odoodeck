@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from conftest import touch
 
-from odoodeck import state
+from odoodeck import envs, state
 from odoodeck.workspace import UnknownProjects, apply, project_toml, scan
 from odoodeck.workspace.models import ImportPlan, ProjectFound
 from odoodeck.workspace.odoo_files import git_head, read_conf, read_release
@@ -131,6 +131,7 @@ def test_apply_writes_registers_and_round_trips(ws: Path, tmp_path: Path) -> Non
     assert conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 1
     assert conn.execute("SELECT version, python FROM versions").fetchone()[:] == ("16.0", "3.10.0")
     assert conn.execute("SELECT root FROM workspaces").fetchone()[0] == plan.root
+    assert envs.status(toml) == "ready"  # the existing venv is taken as it is, not re-synced on first start
 
 
 def test_apply_keeps_existing_files_unless_overwrite(ws: Path, tmp_path: Path) -> None:

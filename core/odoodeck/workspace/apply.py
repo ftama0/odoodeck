@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from odoodeck import credentials, settings
+from odoodeck import credentials, envs, settings
 from odoodeck.workspace import odoo_files, project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
@@ -41,6 +41,10 @@ def apply(
             continue
         project_toml.write(p.project, Path(p.toml_path))
         written.append(p.toml_path)
+
+    for p in selected:
+        if p.venv_path:
+            envs.adopt(Path(p.toml_path))
 
     now = datetime.now(UTC).isoformat(timespec="seconds")
     versions = {v.id: v for v in plan.versions}

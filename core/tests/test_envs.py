@@ -93,6 +93,23 @@ def test_changed_requirements_make_it_outdated_and_sync_skips_creation(tmp_path)
     assert envs.status(project_file) == "ready"
 
 
+def test_an_imported_venv_is_adopted_as_it_is(tmp_path):
+    project_file = make_project(tmp_path, 18)
+    venv(tmp_path / "venv", "3.12.4")
+    assert envs.status(project_file) == "outdated"
+    assert envs.adopt(project_file)
+    assert envs.status(project_file) == "ready"
+    assert not envs.adopt(project_file)  # already stamped: nothing to do
+    touch(tmp_path / "repo" / "requirements.txt", "phonenumbers\n")
+    assert envs.status(project_file) == "outdated"  # later changes still call for a sync
+
+
+def test_adopt_needs_an_existing_venv(tmp_path):
+    project_file = make_project(tmp_path, 18)
+    assert not envs.adopt(project_file)
+    assert envs.status(project_file) == "missing"
+
+
 def test_a_venv_too_old_is_only_replaced_when_asked(tmp_path):
     project_file = make_project(tmp_path, 18)
     touch(

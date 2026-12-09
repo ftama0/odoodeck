@@ -51,9 +51,11 @@ class GeneratedConf:
 
 
 def addons_path(project_file: Path, project: ProjectToml) -> list[Path]:
-    """Core addons, then Enterprise (enterprise edition only), then the project's addons, in that order."""
+    """Core addons, then Enterprise (enterprise edition only), then the project's addons, in that order.
+    A core folder the source doesn't have is left out (packaged sources ship only odoo/addons), since Odoo
+    refuses an addons_path entry that doesn't exist."""
     odoo = project_toml.resolve(project_file, project.paths.odoo)
-    folders = [odoo / "addons", odoo / "odoo" / "addons"]
+    folders = [f for f in (odoo / "addons", odoo / "odoo" / "addons") if f.is_dir()]
     if project.edition == "enterprise" and project.paths.enterprise:
         folders.append(project_toml.resolve(project_file, project.paths.enterprise))
     folders += [project_toml.resolve(project_file, a) for a in project.paths.addons]

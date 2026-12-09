@@ -180,8 +180,7 @@ def _sync(p: EnvPlan, progress: Progress, recreate: bool, runner: procs.Runner) 
     progress(0.4, "Installing requirements")
     run(install, 0.6)
 
-    stamp = {"hash": p.requirements_hash(), "requirements": [str(r) for r in p.requirements]}
-    (p.venv / STAMP).write_text(json.dumps(stamp, indent=2), encoding="utf-8")
+    _write_stamp(p)
     if not p.venv_in_toml:
         p.project.paths.venv = ".venv"
         project_toml.write(p.project, p.project_file)
@@ -212,6 +211,27 @@ def uv_env() -> dict[str, str]:
 def _lines(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8")
     return [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def adopt(project_file: Path) -> bool:
+    """Take an imported venv as it is: record its requirements as synced, so the first start doesn't reinstall
+    pinned versions into an environment that already runs Odoo. Later requirement changes still mark it
+    outdated. False when there is no venv yet or OdooDeck has synced it before."""
+    try:
+        p = plan(project_file)
+    except (EnvError, OSError, ValueError):
+        return False
+    if not (p.venv / "pyvenv.cfg").is_file() or (p.venv / STAMP).is_file():
+        return False
+    _write_stamp(p, adopted=True)
+    return True
+
+
+def _write_stamp(p: EnvPlan, adopted: bool = False) -> None:
+    stamp: dict[str, object] = {"hash": p.requirements_hash(), "requirements": [str(r) for r in p.requirements]}
+    if adopted:
+        stamp["adopted"] = True
+    (p.venv / STAMP).write_text(json.dumps(stamp, indent=2), encoding="utf-8")
 
 
 def _read_stamp(venv: Path) -> dict[str, object]:
