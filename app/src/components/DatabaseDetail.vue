@@ -10,8 +10,9 @@ import { useDatabases, useSnapshots } from "../queries";
 import DButton from "./ui/DButton.vue";
 import DToggle from "./ui/DToggle.vue";
 
-const props = defineProps<{ name: string }>();
-const emit = defineEmits<{ dropped: [] }>();
+// snapshotRequest: bumped by Ctrl Shift S or the palette to take an unlabelled snapshot now.
+const props = defineProps<{ name: string; snapshotRequest?: number }>();
+const emit = defineEmits<{ dropped: []; snapshotRequested: [] }>();
 
 const databases = useDatabases();
 const snapshots = useSnapshots(toRef(props, "name"));
@@ -134,6 +135,16 @@ function startDrop() {
   dropName.value = "";
   dropProblem.value = null;
 }
+
+watch(
+  () => props.snapshotRequest,
+  (now) => {
+    if (!now) return;
+    emit("snapshotRequested"); // handled: the parent clears the request so a remount does not repeat it
+    if (!busy.value) void takeSnapshot(false, "");
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -252,10 +263,24 @@ function startDrop() {
       </div>
     </section>
   </div>
+  <div v-else-if="!databases.isPending.value" class="missing" role="status">
+    <p v-if="databases.isError.value">{{ databases.error.value?.message }}</p>
+    <p v-else>{{ name }} was not found on the PostgreSQL server.</p>
+    <p v-if="problem && !databases.isError.value" class="err">{{ problem.title }}</p>
+  </div>
   <p v-else-if="databases.data.value" class="sub">No database named {{ name }}.</p>
 </template>
 
 <style scoped>
+.missing {
+  color: var(--text-3);
+}
+.missing p {
+  margin: 0 0 6px;
+}
+.missing .err {
+  color: var(--err-text);
+}
 .detail {
   display: flex;
   flex-direction: column;

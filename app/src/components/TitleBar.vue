@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Bell, Minus, Search, Square, X } from "lucide-vue-next";
+import { useCommands } from "../stores/commands";
 
 const win = getCurrentWindow();
+const commands = useCommands();
 </script>
 
 <template>
@@ -12,8 +14,7 @@ const win = getCurrentWindow();
       <span class="name" data-tauri-drag-region>OdooDeck</span>
     </div>
     <div class="center" data-tauri-drag-region>
-      <!-- Command palette (Ctrl K) arrives in M5; the slot is reserved so the layout does not move. -->
-      <button type="button" class="search" disabled title="Command palette arrives in a later milestone">
+      <button type="button" class="search" title="Command palette (Ctrl K)" @click="commands.paletteOpen = true">
         <Search :size="14" />
         <span>Search projects or run a command</span>
         <kbd>Ctrl K</kbd>

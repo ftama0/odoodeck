@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommandPalette from "./components/CommandPalette.vue";
 import SideBar from "./components/SideBar.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TitleBar from "./components/TitleBar.vue";
@@ -23,6 +24,7 @@ import { coreStatus } from "./core";
       </main>
     </div>
     <StatusBar />
+    <CommandPalette v-if="coreStatus.state === 'ready'" />
   </div>
 </template>
 

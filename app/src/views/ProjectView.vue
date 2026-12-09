@@ -16,6 +16,7 @@ import { requireApi } from "../core";
 import { waitForJob } from "../events";
 import type { InstanceOut } from "../live";
 import { problemMessage, useInstance, useProjectDetail, useProjects, useUpgradePlan } from "../queries";
+import { useCommands } from "../stores/commands";
 import { useLogs } from "../stores/logs";
 
 type Problem = { code?: string; title: string; detail?: string };
@@ -63,6 +64,8 @@ const detail = useProjectDetail(id);
 const instance = useInstance(id);
 const upgradePlan = useUpgradePlan(id);
 const upgradeOpen = ref(false);
+const snapshotRequest = ref(0);
+const commands = useCommands();
 const changed = computed(() => upgradePlan.data.value?.modules.filter((m) => m.action !== "nothing").length ?? 0);
 
 const busy = ref<null | "start" | "restart" | "stop" | "sync" | "gitignore">(null);
@@ -225,6 +228,9 @@ function onKey(event: KeyboardEvent) {
   } else if (key === "u" && event.shiftKey) {
     event.preventDefault();
     if (!busy.value) upgradeOpen.value = true;
+  } else if (key === "s" && event.shiftKey) {
+    event.preventDefault();
+    snapshot();
   } else if (key === "r" && event.shiftKey) {
     event.preventDefault(); // also keeps the webview from reloading
     if (running.value && !busy.value) void begin("restart");
@@ -236,6 +242,32 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onKey);
   clearInterval(ticker);
 });
+
+function snapshot() {
+  if (!detail.data.value?.database) {
+    problem.value = { title: "project.toml names no database", detail: "Set one on the Database tab first." };
+    return;
+  }
+  tab.value = "database";
+  snapshotRequest.value += 1;
+}
+
+// What the command palette asked of this project (spec: Shortcuts). Waits until the project has loaded.
+watch(
+  [() => commands.intent, project, () => detail.data.value],
+  () => {
+    if (!project.value || commands.intent?.projectId !== id.value) return;
+    if (commands.intent.kind === "snapshot" && !detail.data.value) return;
+    const intent = commands.take(id.value);
+    if (!intent || busy.value) return;
+    if (intent.kind === "start" && !active.value) void begin("start");
+    else if (intent.kind === "restart" && running.value) void begin("restart");
+    else if (intent.kind === "stop" && active.value) void stop();
+    else if (intent.kind === "upgrade") upgradeOpen.value = true;
+    else if (intent.kind === "snapshot") snapshot();
+  },
+  { immediate: true },
+);
 
 // Leaving for another project clears what this one showed.
 watch(id, () => {
@@ -381,7 +413,12 @@ watch(id, () => {
       <LogDock v-else-if="tab === 'logs'" :project-id="project.id" :running="active" fill />
 
       <template v-else-if="tab === 'database'">
-        <DatabaseDetail v-if="detail.data.value?.database" :name="detail.data.value.database" />
+        <DatabaseDetail
+          v-if="detail.data.value?.database"
+          :name="detail.data.value.database"
+          :snapshot-request="snapshotRequest"
+          @snapshot-requested="snapshotRequest = 0"
+        />
         <p v-else class="sub">
           project.toml names no database, so Odoo asks on first visit. Create one or restore a backup in
           <RouterLink to="/databases">Databases</RouterLink>.

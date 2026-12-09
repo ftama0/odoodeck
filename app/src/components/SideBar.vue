@@ -3,14 +3,14 @@ import { Activity, Database, Layers, Plus, Settings2 } from "lucide-vue-next";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import type { ProjectOut } from "../live";
-import { useHealth, useProjects } from "../queries";
+import { useProjectGroups } from "../projectOrder";
+import { useHealth } from "../queries";
 import StatusDot from "./ui/StatusDot.vue";
 
 const health = useHealth();
 const healthIssues = computed(() => health.data.value?.checks.filter((c) => c.status !== "ok").length ?? 0);
 
 const route = useRoute();
-const projects = useProjects();
 
 function dot(p: ProjectOut): "ok" | "warning" | "error" | "idle" | "busy" {
   if (p.error || p.state === "failed") return "error";
@@ -19,16 +19,7 @@ function dot(p: ProjectOut): "ok" | "warning" | "error" | "idle" | "busy" {
   return p.needs_setup ? "warning" : "idle";
 }
 // Grouped by version and edition, newest version first (mockup: Sidebar).
-const groups = computed(() => {
-  const byKey = new Map<string, NonNullable<typeof projects.data.value>>();
-  for (const p of projects.data.value ?? []) {
-    const key = `${p.odoo_version} · ${p.edition === "enterprise" ? "Enterprise" : "Community"}`;
-    byKey.set(key, [...(byKey.get(key) ?? []), p]);
-  }
-  return [...byKey.entries()]
-    .sort(([a], [b]) => b.localeCompare(a, undefined, { numeric: true }))
-    .map(([label, items]) => ({ label, items: [...items].sort((a, b) => a.name.localeCompare(b.name)) }));
-});
+const { projects, groups } = useProjectGroups();
 </script>
 
 <template>
