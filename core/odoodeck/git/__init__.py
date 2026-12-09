@@ -53,6 +53,7 @@ def environment(interactive: bool = False) -> dict[str, str]:
     env = dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"  # git itself never waits on a console nobody sees
     env["LC_ALL"] = env["LANGUAGE"] = "C"  # English messages, so errors can be told apart
+    env["GIT_OPTIONAL_LOCKS"] = "0"  # status and diff never rewrite the index of the user's repository
     if interactive:
         env.pop("GCM_INTERACTIVE", None)
     else:

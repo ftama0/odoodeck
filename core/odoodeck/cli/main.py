@@ -27,6 +27,7 @@ from odoodeck import (
     projects,
     settings,
     state,
+    upgrade,
     versions,
     workspace,
 )
@@ -792,6 +793,59 @@ def git_switch(
 ) -> None:
     """Check out another branch in one addon repository."""
     _each(project, repo, lambda path, name: repos.switch(path, name, branch))
+
+
+ACTION_STYLE = {"upgrade": "bold yellow", "restart": "cyan", "refresh": "blue", "nothing": "dim"}
+
+
+def _upgrade_plan(project: str) -> tuple[int, Path, upgrade.UpgradePlan]:
+    path = _project_file(project)
+    with closing(state.connect()) as conn:
+        pid = next(r["id"] for r in conn.execute("SELECT id, toml_path FROM projects") if Path(r["toml_path"]) == path)
+        name = project_toml.read(path).database.name
+        try:
+            installed = upgrade.installed_modules(db.server(conn), name) if name else None
+            return pid, path, upgrade.plan(conn, pid, path, installed)
+        except upgrade.UpgradeError as exc:
+            console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+            raise typer.Exit(1) from exc
+        except git.GitError as exc:
+            raise _git_fail(exc) from exc
+
+
+def _print_upgrade_plan(p: upgrade.UpgradePlan) -> None:
+    for r in p.repos:
+        if r.started_now:
+            console.print(f"[dim]{r.name}: no baseline yet for {p.database}; tracking changes from now[/]")
+        elif r.baseline_missing:
+            console.print(f"[yellow]{r.name}: the baseline commit is gone; compared with HEAD[/]")
+    if not p.modules:
+        console.print(f"No module changed since the last upgrade of {p.database}.")
+        return
+    table = Table(header_style="bold")
+    for col in ("Module", "Action", "Why"):
+        table.add_column(col)
+    for m in p.modules:
+        top = max(m.files, key=lambda f: upgrade.RANK[f.action])
+        why = f"{top.path}: {top.reason}" + (f" (+{len(m.files) - 1} more)" if len(m.files) > 1 else "")
+        if m.installed is False:
+            why = f"not installed in {p.database}"
+        table.add_row(m.name, f"[{ACTION_STYLE[m.action]}]{m.action}[/]", why)
+    console.print(table)
+
+
+@app.command("upgrade")
+def upgrade_cmd(
+    project: ProjectArg,
+    plan_only: Annotated[bool, typer.Option("--plan", help="Show the plan without running it")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable plan")] = False,
+) -> None:
+    """Show which changed modules need an upgrade, a restart or a browser refresh."""
+    _pid, _path, p = _upgrade_plan(project)
+    if as_json:
+        typer.echo(p.model_dump_json(indent=2))
+        return
+    _print_upgrade_plan(p)
 
 
 def _print_plan(plan: workspace.ImportPlan) -> None:

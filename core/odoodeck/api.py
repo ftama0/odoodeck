@@ -27,6 +27,7 @@ from odoodeck import (
     projects,
     settings,
     state,
+    upgrade,
     versions,
     workspace,
 )
@@ -35,6 +36,8 @@ from odoodeck.events import EventBus
 from odoodeck.git import repos
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
+from odoodeck.upgrade.watch import ChangeWatcher
+from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
@@ -268,10 +271,19 @@ def create_app(
     origins = [*TAURI_ORIGINS, *extra_origins]
     expected = f"Bearer {token}"
 
+    def running_projects() -> list[tuple[int, Path]]:
+        with closing(state.connect()) as conn:
+            found = [(i.project_id, projects.toml_of(conn, i.project_id)) for i in run.all() if i.state == "running"]
+        return [(pid, path) for pid, path in found if path is not None]
+
+    watcher = ChangeWatcher(bus, running_projects)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         bus.bind_loop(asyncio.get_running_loop())
+        watcher.start()
         yield
+        watcher.stop()
         run.stop_all()
         jobs.shutdown()
 
@@ -704,6 +716,25 @@ def create_app(
     def git_switch(project_id: int, repo: str, body: SwitchIn) -> git.RepoStatus:
         out: git.RepoStatus = repo_action(project_id, lambda p: repos.switch(p, repo, body.branch))
         return out
+
+    def upgrade_plan_for(project_id: int) -> upgrade.UpgradePlan:
+        path = project_file(project_id)
+        try:
+            with closing(state.connect()) as conn:
+                name = project_toml.read(path).database.name
+                installed = upgrade.installed_modules(db.server(conn), name) if name else None
+                return upgrade.plan(conn, project_id, path, installed)
+        except upgrade.UpgradeError as exc:
+            raise ProblemError(409, exc.code, exc.title, exc.detail) from exc
+        except git.GitError as exc:
+            raise git_problem(exc) from exc
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    @v1.get("/projects/{project_id}/upgrade/plan")
+    def get_upgrade_plan(project_id: int) -> upgrade.UpgradePlan:
+        """Changed modules since the last successful upgrade of the project's database, and the action for each."""
+        return upgrade_plan_for(project_id)
 
     @v1.get("/versions")
     def list_versions() -> list[versions.VersionOut]:
