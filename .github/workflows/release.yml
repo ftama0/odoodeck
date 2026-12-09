@@ -96,6 +96,9 @@ jobs:
           releaseBody: "Windows installers for OdooDeck __VERSION__. OdooDeck is not affiliated with or endorsed by Odoo S.A."
           releaseDraft: true
           includeUpdaterJson: true
+          # The plain windows-x86_64 entry is the fallback for apps that can't tell how they were installed:
+          # point it at the per-user NSIS installer, not the MSI.
+          updaterJsonPreferNsis: true
           args: >-
             --config src-tauri/tauri.release.conf.json
             --config src-tauri/tauri.updater.conf.json
