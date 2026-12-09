@@ -48,7 +48,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ0NjY1RkE0Q0ZCQjVFREEKUldUYVhydlBwRjltMU52bVJCN3AyMWplbVR5R1g3UGhJWC9pb2RKajB4SkJTRHhOeTJYR0IwYnUK",
       "endpoints": [
         "https://github.com/ftama0/odoodeck/releases/latest/download/latest.json"
       ],
