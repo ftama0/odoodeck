@@ -25,6 +25,11 @@ CREATE TABLE IF NOT EXISTS upgrade_baseline_files (
     db_name TEXT NOT NULL, repo_path TEXT NOT NULL, path TEXT NOT NULL, blob TEXT NOT NULL,
     PRIMARY KEY (project_id, db_name, repo_path, path)
 );
+CREATE TABLE IF NOT EXISTS upgrade_pending (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    db_name TEXT NOT NULL, module TEXT NOT NULL, action TEXT NOT NULL,
+    PRIMARY KEY (project_id, db_name, module)
+);
 """
 DELETED = "-"
 
@@ -67,6 +72,7 @@ class UpgradePlan(BaseModel):
     repos: list[RepoBaseline]
     modules: list[ModulePlan]
     counts: dict[str, int] = Field(description="Modules per action")
+    total_modules: int = Field(description="Modules on the project's addons path")
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
@@ -99,20 +105,29 @@ def _hashes(top: Path, paths: list[str]) -> dict[str, str]:
     return out
 
 
-def save_baseline(conn: sqlite3.Connection, project_id: int, db_name: str, top: Path) -> None:
-    ensure_schema(conn)
+class Captured(BaseModel):
+    """A repository's state to record as the baseline once an upgrade succeeds."""
+
+    repo_path: str
+    head: str
+    dirty: dict[str, str]
+
+
+def capture(top: Path) -> Captured | None:
     head = git.head(top)
-    if head is None:
-        return
-    key = _key(top)
-    dirty = _hashes(top, _dirty(top))
+    return None if head is None else Captured(repo_path=_key(top), head=head, dirty=_hashes(top, _dirty(top)))
+
+
+def store_baseline(conn: sqlite3.Connection, project_id: int, db_name: str, cap: Captured) -> None:
+    ensure_schema(conn)
     now = datetime.now(UTC).isoformat(timespec="seconds")
+    key = cap.repo_path
     with conn:
         conn.execute(
             "INSERT INTO upgrade_baselines (project_id, db_name, repo_path, commit_sha, recorded_at) "
             "VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, db_name, repo_path) DO UPDATE SET "
             "commit_sha = excluded.commit_sha, recorded_at = excluded.recorded_at",
-            (project_id, db_name, key, head, now),
+            (project_id, db_name, key, cap.head, now),
         )
         conn.execute(
             "DELETE FROM upgrade_baseline_files WHERE project_id = ? AND db_name = ? AND repo_path = ?",
@@ -120,8 +135,50 @@ def save_baseline(conn: sqlite3.Connection, project_id: int, db_name: str, top: 
         )
         conn.executemany(
             "INSERT INTO upgrade_baseline_files (project_id, db_name, repo_path, path, blob) VALUES (?, ?, ?, ?, ?)",
-            [(project_id, db_name, key, p, b) for p, b in dirty.items()],
+            [(project_id, db_name, key, p, b) for p, b in cap.dirty.items()],
         )
+
+
+def save_baseline(conn: sqlite3.Connection, project_id: int, db_name: str, top: Path) -> None:
+    cap = capture(top)
+    if cap is not None:
+        store_baseline(conn, project_id, db_name, cap)
+
+
+def pending(conn: sqlite3.Connection, project_id: int, db_name: str) -> dict[str, Action]:
+    """Modules left out of an earlier upgrade, with the action the plan had for them."""
+    ensure_schema(conn)
+    rows = conn.execute(
+        "SELECT module, action FROM upgrade_pending WHERE project_id = ? AND db_name = ?", (project_id, db_name)
+    )
+    return {r["module"]: r["action"] for r in rows}
+
+
+def set_pending(conn: sqlite3.Connection, project_id: int, db_name: str, modules: dict[str, Action]) -> None:
+    ensure_schema(conn)
+    with conn:
+        conn.execute("DELETE FROM upgrade_pending WHERE project_id = ? AND db_name = ?", (project_id, db_name))
+        conn.executemany(
+            "INSERT INTO upgrade_pending (project_id, db_name, module, action) VALUES (?, ?, ?, ?)",
+            [(project_id, db_name, m, a) for m, a in modules.items()],
+        )
+
+
+def addon_roots(project_file: Path) -> list[Path]:
+    project = project_toml.read(project_file)
+    return [project_toml.resolve(project_file, a).resolve() for a in project.paths.addons]
+
+
+def module_folders(roots: list[Path]) -> dict[str, Path]:
+    """Every module on the project's addons path, by name (the first folder wins, like Odoo)."""
+    out: dict[str, Path] = {}
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir()):
+            if child.name not in out and (child / "__manifest__.py").is_file():
+                out[child.name] = child
+    return out
 
 
 def _baseline(conn: sqlite3.Connection, project_id: int, db_name: str, top: Path) -> tuple[str, str | None] | None:
@@ -258,6 +315,19 @@ def plan(
             )
             entry.files.append(FileChange(path=str(rel), status=status, action=action, reason=reason))
 
+    available = module_folders(addon_roots(project_file))
+    by_name = {m.name: m for m in modules.values()}
+    for name, action in pending(conn, project_id, db_name).items():
+        folder = available.get(name)
+        if folder is None:
+            continue
+        reason = "left out of the last upgrade"
+        item = by_name.get(name)
+        if item is None:
+            item = ModulePlan(name=name, repo="", path=str(folder), action="nothing", installed=None, files=[])
+            modules[folder.resolve()] = item
+        item.files.append(FileChange(path="", status="modified", action=action, reason=reason))
+
     out: list[ModulePlan] = []
     for m in modules.values():
         m.action = strongest([f.action for f in m.files])
@@ -268,4 +338,11 @@ def plan(
         out.append(m)
     out.sort(key=lambda m: (-RANK[m.action], m.name))
     counts: dict[str, int] = {str(a): sum(1 for m in out if m.action == a) for a in RANK}
-    return UpgradePlan(project_id=project_id, database=db_name, repos=baselines, modules=out, counts=counts)
+    return UpgradePlan(
+        project_id=project_id,
+        database=db_name,
+        repos=baselines,
+        modules=out,
+        counts=counts,
+        total_modules=len(available),
+    )

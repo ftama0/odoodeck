@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -80,7 +81,25 @@ def run(
     on_line: Callable[[str], None] | None = None,
     runner: procs.Runner = procs.run_lines,
 ) -> str:
-    """Run `git <args>`; return its output, or raise a classified GitError."""
+    """Run `git <args>`; return its output, or raise a classified GitError.
+
+    Without `on_line`, the output is stdout alone: warnings on stderr (say, about line endings) would otherwise
+    end up inside paths and hashes the callers parse. Stderr still classifies a failure."""
+    what = next((a for a in args if not a.startswith("-") and "=" not in a), "command")
+    if on_line is None and runner is procs.run_lines:
+        proc = subprocess.run(
+            [exe(), *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            env=environment(interactive),
+            cwd=str(cwd) if cwd else None,
+            creationflags=procs.NO_WINDOW,
+            check=False,
+        )
+        stdout = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+        if proc.returncode != 0:
+            raise classify(proc.stderr.decode("utf-8", "replace") + "\n" + stdout, what)
+        return stdout
     lines: list[str] = []
 
     def collect(line: str) -> None:

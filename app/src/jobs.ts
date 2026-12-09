@@ -8,6 +8,7 @@ export type Problem = {
   title: string;
   detail?: string | null;
   fix?: { action: string; label: string } | null;
+  data?: Record<string, unknown> | null;
 };
 
 export function asProblem(error: unknown, fallback: string): Problem {
@@ -40,7 +41,7 @@ export function useJobRunner<K extends string>() {
         fraction.value = j.progress;
       });
       if (job.state !== "done") {
-        problem.value = { code: job.error_code ?? undefined, title: job.error ?? fallback };
+        problem.value = { code: job.error_code ?? undefined, title: job.error ?? fallback, data: job.error_data };
         return null;
       }
       return job;

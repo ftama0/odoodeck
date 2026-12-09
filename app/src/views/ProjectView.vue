@@ -2,19 +2,20 @@
 // Project workspace (mockup board 1): header with instance controls, tabs, and the log dock.
 import { useQueryClient } from "@tanstack/vue-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, ExternalLink, FolderOpen, GitBranch, Play, RotateCw, Square } from "lucide-vue-next";
+import { AlertTriangle, ArrowUpCircle, ExternalLink, FolderOpen, GitBranch, Play, RotateCw, Square } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DatabaseDetail from "../components/DatabaseDetail.vue";
 import GitPanel from "../components/GitPanel.vue";
 import LogDock from "../components/LogDock.vue";
+import SmartUpgrade from "../components/SmartUpgrade.vue";
 import DButton from "../components/ui/DButton.vue";
 import DTabs from "../components/ui/DTabs.vue";
 import StatusDot from "../components/ui/StatusDot.vue";
 import { requireApi } from "../core";
 import { waitForJob } from "../events";
 import type { InstanceOut } from "../live";
-import { problemMessage, useInstance, useProjectDetail, useProjects } from "../queries";
+import { problemMessage, useInstance, useProjectDetail, useProjects, useUpgradePlan } from "../queries";
 import { useLogs } from "../stores/logs";
 
 type Problem = { code?: string; title: string; detail?: string };
@@ -23,7 +24,7 @@ type Hint = { text: string; action?: "rebuild" | "health" | "logs" };
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "logs", label: "Logs" },
-  { id: "modules", label: "Modules", disabled: "Arrives with smart upgrade" },
+  { id: "modules", label: "Modules", disabled: "Arrives in a later milestone" },
   { id: "database", label: "Database" },
   { id: "git", label: "Git" },
   { id: "config", label: "Configuration", disabled: "Arrives in a later milestone" },
@@ -60,6 +61,9 @@ const projects = useProjects();
 const project = computed(() => projects.data.value?.find((p) => p.id === id.value));
 const detail = useProjectDetail(id);
 const instance = useInstance(id);
+const upgradePlan = useUpgradePlan(id);
+const upgradeOpen = ref(false);
+const changed = computed(() => upgradePlan.data.value?.modules.filter((m) => m.action !== "nothing").length ?? 0);
 
 const busy = ref<null | "start" | "restart" | "stop" | "sync" | "gitignore">(null);
 const progress = ref("");
@@ -218,6 +222,9 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault();
     if (tab.value === "logs") tab.value = "overview";
     else logs.dockOpen = !logs.dockOpen;
+  } else if (key === "u" && event.shiftKey) {
+    event.preventDefault();
+    if (!busy.value) upgradeOpen.value = true;
   } else if (key === "r" && event.shiftKey) {
     event.preventDefault(); // also keeps the webview from reloading
     if (running.value && !busy.value) void begin("restart");
@@ -232,6 +239,7 @@ onUnmounted(() => {
 
 // Leaving for another project clears what this one showed.
 watch(id, () => {
+  upgradeOpen.value = false;
   problem.value = null;
   gitignore.value = null;
 });
@@ -261,6 +269,15 @@ watch(id, () => {
           >
             <RotateCw :size="15" />
           </button>
+          <DButton
+            variant="secondary"
+            title="Smart upgrade (Ctrl Shift U)"
+            :class="{ changed: changed > 0 }"
+            :disabled="!!busy"
+            @click="upgradeOpen = true"
+          >
+            <ArrowUpCircle :size="14" />{{ changed ? `${changed} module${changed === 1 ? "" : "s"} changed` : "Smart upgrade" }}
+          </DButton>
           <DButton v-if="active" variant="danger" :disabled="state === 'stopping' || busy === 'stop'" @click="stop">
             <Square :size="11" fill="currentColor" />Stop
           </DButton>
@@ -375,6 +392,7 @@ watch(id, () => {
     </div>
 
     <LogDock v-if="tab !== 'logs'" :project-id="project.id" :running="active" />
+    <SmartUpgrade v-model="upgradeOpen" :project-id="project.id" :project-name="project.name" />
   </div>
 
   <div v-else-if="projects.data.value" class="gone">
@@ -384,6 +402,10 @@ watch(id, () => {
 </template>
 
 <style scoped>
+.changed {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
 .project {
   display: flex;
   flex-direction: column;

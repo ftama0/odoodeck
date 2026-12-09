@@ -2,6 +2,7 @@
 
 import asyncio
 import secrets
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict
@@ -11,7 +12,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
@@ -36,6 +37,7 @@ from odoodeck.events import EventBus
 from odoodeck.git import repos
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
+from odoodeck.upgrade import run as upgrade_run
 from odoodeck.upgrade.watch import ChangeWatcher
 from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan
@@ -70,6 +72,7 @@ class JobOut(BaseModel):
     message: str | None = None
     error: str | None = None
     error_code: str | None = None
+    error_data: dict[str, Any] | None = Field(default=None, description="Details the GUI offers a fix with")
     created_at: str
     finished_at: str | None = None
 
@@ -735,6 +738,73 @@ def create_app(
     def get_upgrade_plan(project_id: int) -> upgrade.UpgradePlan:
         """Changed modules since the last successful upgrade of the project's database, and the action for each."""
         return upgrade_plan_for(project_id)
+
+    upgrading: set[int] = set()
+    upgrading_lock = threading.Lock()
+
+    @v1.post("/projects/{project_id}/upgrade", status_code=202)
+    def run_upgrade(project_id: int, body: upgrade_run.UpgradeIn) -> JobOut:
+        """Snapshot, stop, `-u <modules> --stop-after-init`, start, then record the new baseline (job).
+        A restart-only plan restarts a running instance once."""
+        path = project_file(project_id)
+        current = upgrade_plan_for(project_id)
+        with upgrading_lock:
+            if project_id in upgrading:
+                raise ProblemError(409, "UPGRADE_BUSY", "An upgrade of this project is already running")
+            upgrading.add(project_id)
+
+        def is_running() -> bool:
+            return run.info(project_id).state in ("starting", "running")
+
+        def stop() -> bool:
+            was = is_running()
+            run.stop(project_id, wait=True)
+            return was
+
+        def snapshot(progress: Callable[[float, str], None]) -> int:
+            with closing(state.connect()) as conn:
+                link = db.links(conn).get(current.database)
+                srv = db.server(conn)
+            snap = snapshots.take(srv, current.database, db.data_dir(link), progress, "Before upgrade", "automatic")
+            return snap.id
+
+        def command(progress: Callable[[float, str], None]) -> tuple[list[str], Path]:
+            cmd = prepare(project_id, path, progress, check_free=False)
+            return cmd.args, cmd.cwd
+
+        hooks = upgrade_run.Hooks(
+            command=command,
+            snapshot=snapshot,
+            stop=stop,
+            start=lambda progress: run.start(project_id, path, progress),
+            is_running=is_running,
+        )
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                with closing(state.connect()) as conn:
+                    out = upgrade_run.execute(conn, project_id, path, current, body, hooks, ctx.progress)
+                return out.model_dump()
+            except upgrade_run.UpgradeFailed as exc:
+                raise JobError(exc.title, exc.code, exc.data) from exc
+            except (db.DbError, RunnerError, envs.EnvError) as exc:
+                raise job_error(exc) from exc
+            finally:
+                with upgrading_lock:
+                    upgrading.discard(project_id)
+
+        try:
+            job = jobs.submit("project.upgrade", work)
+        except Exception:
+            with upgrading_lock:
+                upgrading.discard(project_id)
+            raise
+        return JobOut.model_validate(job.to_dict())
+
+    @v1.get("/jobs/{job_id}/upgrade")
+    def upgrade_result(job_id: str) -> upgrade_run.UpgradeOut:
+        """What a finished upgrade job did."""
+        return upgrade_run.UpgradeOut.model_validate(finished(job_id, "project.upgrade"))
 
     @v1.get("/versions")
     def list_versions() -> list[versions.VersionOut]:

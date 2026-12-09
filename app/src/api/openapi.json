@@ -1353,6 +1353,136 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/upgrade/plan": {
+      "get": {
+        "summary": "Get Upgrade Plan",
+        "description": "Changed modules since the last successful upgrade of the project's database, and the action for each.",
+        "operationId": "get_upgrade_plan_api_v1_projects__project_id__upgrade_plan_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradePlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/upgrade": {
+      "post": {
+        "summary": "Run Upgrade",
+        "description": "Snapshot, stop, `-u <modules> --stop-after-init`, start, then record the new baseline (job).\nA restart-only plan restarts a running instance once.",
+        "operationId": "run_upgrade_api_v1_projects__project_id__upgrade_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpgradeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/upgrade": {
+      "get": {
+        "summary": "Upgrade Result",
+        "description": "What a finished upgrade job did.",
+        "operationId": "upgrade_result_api_v1_jobs__job_id__upgrade_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions": {
       "get": {
         "summary": "List Versions",
@@ -1719,6 +1849,30 @@
         ],
         "title": "CheckOut"
       },
+      "Choice": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "restart",
+              "refresh",
+              "nothing"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "action"
+        ],
+        "title": "Choice"
+      },
       "ConfFound": {
         "properties": {
           "path": {
@@ -2005,6 +2159,46 @@
           "path"
         ],
         "title": "EnterpriseFound"
+      },
+      "FileChange": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the module folder"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "restart",
+              "refresh",
+              "nothing"
+            ],
+            "title": "Action"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "status",
+          "action",
+          "reason"
+        ],
+        "title": "FileChange"
       },
       "FixIn": {
         "properties": {
@@ -2320,6 +2514,19 @@
             ],
             "title": "Error Code"
           },
+          "error_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Data",
+            "description": "Details the GUI offers a fix with"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -2434,6 +2641,62 @@
           "message"
         ],
         "title": "LogEntryOut"
+      },
+      "ModulePlan": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "restart",
+              "refresh",
+              "nothing"
+            ],
+            "title": "Action",
+            "description": "The strongest action among its files (or nothing when not installed)"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "None when the database could not be asked"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "repo",
+          "path",
+          "action",
+          "installed",
+          "files"
+        ],
+        "title": "ModulePlan"
       },
       "PlanFix": {
         "properties": {
@@ -2951,6 +3214,72 @@
           "enterprise_available"
         ],
         "title": "RemoteVersion"
+      },
+      "RepoBaseline": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "When this baseline was recorded"
+          },
+          "started_now": {
+            "type": "boolean",
+            "title": "Started Now",
+            "description": "No baseline existed; tracking starts from this plan",
+            "default": false
+          },
+          "baseline_missing": {
+            "type": "boolean",
+            "title": "Baseline Missing",
+            "description": "The baseline commit is gone; compared with HEAD",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "baseline",
+          "head"
+        ],
+        "title": "RepoBaseline"
       },
       "RepoStatus": {
         "properties": {
@@ -3501,6 +3830,160 @@
           "is_git"
         ],
         "title": "TreeOut"
+      },
+      "UpgradeIn": {
+        "properties": {
+          "modules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Choice"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modules",
+            "description": "Modules to include with their action; leave out to follow the plan"
+          },
+          "snapshot": {
+            "type": "boolean",
+            "title": "Snapshot",
+            "default": true
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "UpgradeIn"
+      },
+      "UpgradeOut": {
+        "properties": {
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "upgraded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Upgraded"
+          },
+          "restarted": {
+            "type": "boolean",
+            "title": "Restarted"
+          },
+          "refresh": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refresh",
+            "description": "Modules whose web assets changed: hard-refresh the browser"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left Out",
+            "description": "Modules kept for the next plan"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "log_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Path"
+          },
+          "started": {
+            "type": "boolean",
+            "title": "Started",
+            "description": "The instance was started again after the upgrade"
+          }
+        },
+        "type": "object",
+        "required": [
+          "database",
+          "upgraded",
+          "restarted",
+          "refresh",
+          "left_out",
+          "snapshot_id",
+          "log_path",
+          "started"
+        ],
+        "title": "UpgradeOut"
+      },
+      "UpgradePlan": {
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "title": "Project Id"
+          },
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/RepoBaseline"
+            },
+            "type": "array",
+            "title": "Repos"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModulePlan"
+            },
+            "type": "array",
+            "title": "Modules"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "Modules per action"
+          },
+          "total_modules": {
+            "type": "integer",
+            "title": "Total Modules",
+            "description": "Modules on the project's addons path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "database",
+          "repos",
+          "modules",
+          "counts",
+          "total_modules"
+        ],
+        "title": "UpgradePlan"
       },
       "ValidationError": {
         "properties": {

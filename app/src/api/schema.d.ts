@@ -554,6 +554,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/upgrade/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Upgrade Plan
+         * @description Changed modules since the last successful upgrade of the project's database, and the action for each.
+         */
+        get: operations["get_upgrade_plan_api_v1_projects__project_id__upgrade_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Upgrade
+         * @description Snapshot, stop, `-u <modules> --stop-after-init`, start, then record the new baseline (job).
+         *     A restart-only plan restarts a running instance once.
+         */
+        post: operations["run_upgrade_api_v1_projects__project_id__upgrade_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Upgrade Result
+         * @description What a finished upgrade job did.
+         */
+        get: operations["upgrade_result_api_v1_jobs__job_id__upgrade_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions": {
         parameters: {
             query?: never;
@@ -747,6 +808,16 @@ export interface components {
             detail: string;
             fix?: components["schemas"]["FixOut"] | null;
         };
+        /** Choice */
+        Choice: {
+            /** Name */
+            name: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upgrade" | "restart" | "refresh" | "nothing";
+        };
         /** ConfFound */
         ConfFound: {
             /** Path */
@@ -852,6 +923,26 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** FileChange */
+        FileChange: {
+            /**
+             * Path
+             * @description Relative to the module folder
+             */
+            path: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "added" | "modified" | "deleted";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upgrade" | "restart" | "refresh" | "nothing";
+            /** Reason */
+            reason: string;
+        };
         /** FixIn */
         FixIn: {
             /** Check Id */
@@ -946,6 +1037,13 @@ export interface components {
             error?: string | null;
             /** Error Code */
             error_code?: string | null;
+            /**
+             * Error Data
+             * @description Details the GUI offers a fix with
+             */
+            error_data?: {
+                [key: string]: unknown;
+            } | null;
             /** Created At */
             created_at: string;
             /** Finished At */
@@ -971,6 +1069,28 @@ export interface components {
             file?: string | null;
             /** Line */
             line?: number | null;
+        };
+        /** ModulePlan */
+        ModulePlan: {
+            /** Name */
+            name: string;
+            /** Repo */
+            repo: string;
+            /** Path */
+            path: string;
+            /**
+             * Action
+             * @description The strongest action among its files (or nothing when not installed)
+             * @enum {string}
+             */
+            action: "upgrade" | "restart" | "refresh" | "nothing";
+            /**
+             * Installed
+             * @description None when the database could not be asked
+             */
+            installed: boolean | null;
+            /** Files */
+            files: components["schemas"]["FileChange"][];
         };
         /** PlanFix */
         PlanFix: {
@@ -1171,6 +1291,34 @@ export interface components {
              * @description The Enterprise branch is visible with the current access
              */
             enterprise_available: boolean;
+        };
+        /** RepoBaseline */
+        RepoBaseline: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Baseline */
+            baseline: string | null;
+            /** Head */
+            head: string | null;
+            /**
+             * Since
+             * @description When this baseline was recorded
+             */
+            since?: string | null;
+            /**
+             * Started Now
+             * @description No baseline existed; tracking starts from this plan
+             * @default false
+             */
+            started_now: boolean;
+            /**
+             * Baseline Missing
+             * @description The baseline commit is gone; compared with HEAD
+             * @default false
+             */
+            baseline_missing: boolean;
         };
         /**
          * RepoStatus
@@ -1389,6 +1537,75 @@ export interface components {
             error_code?: string | null;
             /** Error */
             error?: string | null;
+        };
+        /** UpgradeIn */
+        UpgradeIn: {
+            /**
+             * Modules
+             * @description Modules to include with their action; leave out to follow the plan
+             */
+            modules?: components["schemas"]["Choice"][] | null;
+            /**
+             * Snapshot
+             * @default true
+             */
+            snapshot: boolean;
+            /**
+             * Test
+             * @default false
+             */
+            test: boolean;
+        };
+        /** UpgradeOut */
+        UpgradeOut: {
+            /** Database */
+            database: string;
+            /** Upgraded */
+            upgraded: string[];
+            /** Restarted */
+            restarted: boolean;
+            /**
+             * Refresh
+             * @description Modules whose web assets changed: hard-refresh the browser
+             */
+            refresh: string[];
+            /**
+             * Left Out
+             * @description Modules kept for the next plan
+             */
+            left_out: string[];
+            /** Snapshot Id */
+            snapshot_id: number | null;
+            /** Log Path */
+            log_path: string | null;
+            /**
+             * Started
+             * @description The instance was started again after the upgrade
+             */
+            started: boolean;
+        };
+        /** UpgradePlan */
+        UpgradePlan: {
+            /** Project Id */
+            project_id: number;
+            /** Database */
+            database: string;
+            /** Repos */
+            repos: components["schemas"]["RepoBaseline"][];
+            /** Modules */
+            modules: components["schemas"]["ModulePlan"][];
+            /**
+             * Counts
+             * @description Modules per action
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Total Modules
+             * @description Modules on the project's addons path
+             */
+            total_modules: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -2435,6 +2652,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepoStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_upgrade_plan_api_v1_projects__project_id__upgrade_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradePlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_upgrade_api_v1_projects__project_id__upgrade_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpgradeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upgrade_result_api_v1_jobs__job_id__upgrade_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,5 +1,7 @@
 """Smart upgrade plan (T-20): classifier on hand-checked cases, baselines and plans on real git repos."""
 
+import json
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from odoodeck.cli.main import app as cli
 from odoodeck.events import EventBus
 from odoodeck.upgrade import UpgradeError, plan, save_baseline
 from odoodeck.upgrade.classify import classify, manifest_files, python_change
+from odoodeck.upgrade.run import Choice, Hooks, UpgradeFailed, UpgradeIn, execute, failed_module
 from odoodeck.upgrade.watch import ChangeWatcher
 from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import ProjectToml, TomlDatabase, TomlPaths
@@ -247,3 +250,165 @@ def test_watcher_reports_changes_after_the_first_look(project):
     (project["repo"] / "my_mod" / "views" / "thing.xml").write_text("<odoo><z/></odoo>\n")
     assert watcher.tick() == [project["id"]]
     assert published == [("upgrade.changes", {"project_id": project["id"]})]
+
+
+# --- running an upgrade (T-21) --------------------------------------------------------------------------------
+
+FAKE_UPGRADE = """
+import json, os, sys
+with open(os.environ["FAKE_ARGS"], "w") as f:
+    json.dump(sys.argv[1:], f)
+print("2026-12-09 10:00:00,000 1 INFO db odoo.modules.loading: loading 40 modules...", flush=True)
+if os.environ.get("FAKE_ODOO_FAIL"):
+    folder = os.environ["FAKE_ODOO_FAIL"]
+    print("2026-12-09 10:00:01,000 1 ERROR db odoo.modules.registry: Failed to load registry", flush=True)
+    print(f"odoo.tools.convert.ParseError: while parsing {folder}\\\\views\\\\thing.xml:3", flush=True)
+    sys.exit(255)
+"""
+
+
+class FakeCore:
+    def __init__(self, tmp_path: Path, running: bool) -> None:
+        self.running = running
+        self.calls: list[str] = []
+        self.args_file = tmp_path / "args.json"
+        self.script = touch(tmp_path / "fake-upgrade", FAKE_UPGRADE)
+
+    def hooks(self):
+        def stop() -> bool:
+            self.calls.append("stop")
+            was, self.running = self.running, False
+            return was
+
+        def start(progress) -> None:
+            self.calls.append("start")
+            self.running = True
+
+        def snapshot(progress) -> int:
+            self.calls.append("snapshot")
+            return 7
+
+        def command(progress):
+            self.calls.append("odoo")
+            return [sys.executable, str(self.script), "-c", "odoo.conf"], self.script.parent
+
+        return Hooks(command=command, snapshot=snapshot, stop=stop, start=start, is_running=lambda: self.running)
+
+    def args(self) -> list[str]:
+        return json.loads(self.args_file.read_text())
+
+
+def run_upgrade(p: dict, core: FakeCore, body: UpgradeIn | None = None):
+    with closing(state.connect()) as conn:
+        current = plan(conn, p["id"], p["toml"])
+        return execute(conn, p["id"], p["toml"], current, body or UpgradeIn(), core.hooks(), lambda f, m: None)
+
+
+@pytest.fixture
+def fake_core(tmp_path, monkeypatch) -> FakeCore:
+    core = FakeCore(tmp_path, running=True)
+    monkeypatch.setenv("FAKE_ARGS", str(core.args_file))
+    monkeypatch.delenv("FAKE_ODOO_FAIL", raising=False)
+    return core
+
+
+def test_upgrade_snapshots_stops_upgrades_starts_and_moves_the_baseline(project, fake_core):
+    make_plan(project)
+    commit(project["repo"], "my_mod/views/thing.xml", "<odoo><a/></odoo>\n")
+    (project["repo"] / "other_mod" / "static" / "src" / "app.js").write_text("9;\n")
+    out = run_upgrade(project, fake_core, UpgradeIn(test=True))
+    assert fake_core.calls == ["snapshot", "stop", "odoo", "start"]
+    assert fake_core.args() == [
+        "-c", "odoo.conf", "-d", "proj_db", "-u", "my_mod", "--stop-after-init", "--no-http", "--test-enable"
+    ]  # fmt: skip
+    assert (out.upgraded, out.refresh, out.snapshot_id, out.started) == (["my_mod"], ["other_mod"], 7, True)
+    assert "loading 40 modules" in Path(out.log_path).read_text()
+    assert make_plan(project).modules == []
+
+
+def test_a_stopped_instance_stays_stopped_and_no_snapshot_when_off(project, fake_core):
+    fake_core.running = False
+    make_plan(project)
+    commit(project["repo"], "my_mod/views/thing.xml", "<odoo><b/></odoo>\n")
+    out = run_upgrade(project, fake_core, UpgradeIn(snapshot=False))
+    assert fake_core.calls == ["stop", "odoo"]
+    assert (out.snapshot_id, out.started) == (None, False)
+
+
+def test_a_failed_upgrade_names_the_module_and_keeps_the_baseline(project, fake_core, monkeypatch):
+    make_plan(project)
+    commit(project["repo"], "my_mod/views/thing.xml", "<odoo><c/></odoo>\n")
+    commit(project["repo"], "other_mod/__manifest__.py", "{'name': 'Other', 'version': '3'}\n")
+    monkeypatch.setenv("FAKE_ODOO_FAIL", str(project["repo"] / "my_mod"))
+    with pytest.raises(UpgradeFailed) as exc:
+        run_upgrade(project, fake_core)
+    assert exc.value.title == "Upgrade failed in my_mod"
+    assert exc.value.data["snapshot_id"] == 7 and exc.value.data["modules"] == ["my_mod", "other_mod"]
+    assert "ParseError" in exc.value.detail
+    assert fake_core.calls == ["snapshot", "stop", "odoo"]  # not started again
+    assert actions(make_plan(project)) == {"my_mod": "upgrade", "other_mod": "upgrade"}
+
+
+def test_restart_only_restarts_a_running_instance(project, fake_core):
+    make_plan(project)
+    commit(project["repo"], "my_mod/models/thing.py", MODEL.replace("return 1", "return 5"))
+    out = run_upgrade(project, fake_core)
+    assert fake_core.calls == ["stop", "start"] and out.restarted and out.upgraded == []
+    assert make_plan(project).modules == []
+
+
+def test_restart_only_with_the_instance_stopped_does_nothing(project, fake_core):
+    fake_core.running = False
+    make_plan(project)
+    commit(project["repo"], "my_mod/models/thing.py", MODEL.replace("return 1", "return 6"))
+    out = run_upgrade(project, fake_core)
+    assert fake_core.calls == [] and not out.restarted
+
+
+def test_left_out_modules_come_back_in_the_next_plan(project, fake_core):
+    make_plan(project)
+    commit(project["repo"], "my_mod/views/thing.xml", "<odoo><d/></odoo>\n")
+    commit(project["repo"], "other_mod/__manifest__.py", "{'name': 'Other', 'version': '4'}\n")
+    body = UpgradeIn(modules=[Choice(name="my_mod", action="upgrade")])  # other_mod unchecked
+    out = run_upgrade(project, fake_core, body)
+    assert out.upgraded == ["my_mod"] and out.left_out == ["other_mod"]
+    assert "-u my_mod " in " ".join(fake_core.args()) + " "
+    later = make_plan(project)
+    assert actions(later) == {"other_mod": "upgrade"}
+    assert later.modules[0].files[0].reason == "left out of the last upgrade"
+    run_upgrade(project, fake_core)
+    assert make_plan(project).modules == []
+
+
+def test_plan_counts_every_module_on_the_addons_path(project):
+    assert make_plan(project).total_modules == 2  # tools/deep_mod is not directly in an addons folder
+
+
+def test_failed_module_reads_windows_paths_and_names():
+    lines = [
+        "INFO db odoo.modules.loading: loading 3 modules...",
+        "ERROR db odoo.modules.registry: Failed to load registry",
+        r"ParseError: while parsing D:\work\addons\sale_x\views\a.xml:3",
+    ]
+    assert failed_module(lines, ["sale_x", "stock_y"], {"sale_x": r"D:\work\addons\sale_x"}) == "sale_x"
+    assert failed_module(["ERROR db x: module stock_y: boom"], ["sale_x", "stock_y"], {}) == "stock_y"
+    assert failed_module(["ERROR db x: boom"], ["sale_x"], {}) is None
+
+
+def test_upgrade_route_checks_the_project():
+    with client_with() as c:
+        assert c.post("/api/v1/projects/999/upgrade", json={}, headers=AUTH).status_code == 404
+
+
+def test_line_ending_warnings_do_not_end_up_in_paths(project):
+    repo = project["repo"]
+    g(repo, "config", "core.autocrlf", "true")  # git warns "LF will be replaced by CRLF" on stderr
+    make_plan(project)
+    (repo / "my_mod" / "views" / "thing.xml").write_bytes(b"<odoo>\n<lf/>\n</odoo>\n")
+    (repo / "my_mod" / "models" / "thing.py").write_bytes(MODEL.replace("return 1", "return 4").encode())
+    assert actions(make_plan(project)) == {"my_mod": "upgrade"}
+    with closing(state.connect()) as conn:
+        save_baseline(conn, project["id"], "proj_db", repo)
+        paths = [r["path"] for r in conn.execute("SELECT path FROM upgrade_baseline_files")]
+    assert sorted(paths) == ["my_mod/models/thing.py", "my_mod/views/thing.xml"]
+    assert make_plan(project).modules == []

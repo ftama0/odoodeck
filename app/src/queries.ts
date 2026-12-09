@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/vue-query";
-import { computed, type Ref } from "vue";
+import { computed, type Ref, ref } from "vue";
 import { api, requireApi } from "./core";
 
 /** The plain-language message of a problem+json error from the core. */
@@ -144,6 +144,21 @@ export function useProjectGit(id: Ref<number>) {
         params: { path: { project_id: id.value } },
       });
       if (error || !data) throw coreError(error, "The repositories did not load");
+      return data;
+    },
+  });
+}
+
+export function useUpgradePlan(id: Ref<number>, enabled: Ref<boolean> = ref(true)) {
+  return useQuery({
+    queryKey: ["upgrade-plan", id],
+    enabled: computed(() => api.value !== null && enabled.value),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/projects/{project_id}/upgrade/plan", {
+        params: { path: { project_id: id.value } },
+      });
+      if (error || !data) throw coreError(error, "The upgrade plan did not load");
       return data;
     },
   });

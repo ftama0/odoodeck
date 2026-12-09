@@ -26,6 +26,9 @@ export function connectLive(queryClient: QueryClient) {
     } else if (event.type === "instance.log") {
       const { project_id, entries } = event.data as { project_id: number; entries: LogEntry[] };
       logs.upsert(project_id, entries);
+    } else if (event.type === "upgrade.changes") {
+      const { project_id } = event.data as { project_id: number };
+      void queryClient.invalidateQueries({ queryKey: ["upgrade-plan", project_id] });
     } else if (event.type === "job.done" || event.type === "job.failed") {
       // A sync or start may have changed the env state shown in the project list.
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
@@ -34,6 +37,10 @@ export function connectLive(queryClient: QueryClient) {
         void queryClient.invalidateQueries({ queryKey: ["databases"] });
         void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
         void queryClient.invalidateQueries({ queryKey: ["project"] }); // a create or restore may link one
+      }
+      if (kind === "project.upgrade" || kind === "db.rollback") {
+        void queryClient.invalidateQueries({ queryKey: ["upgrade-plan"] });
+        void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
       }
       if (kind.startsWith("versions.")) {
         void queryClient.invalidateQueries({ queryKey: ["versions"] });
