@@ -8,7 +8,7 @@ import webbrowser
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -827,25 +827,71 @@ def _print_upgrade_plan(p: upgrade.UpgradePlan) -> None:
         table.add_column(col)
     for m in p.modules:
         top = max(m.files, key=lambda f: upgrade.RANK[f.action])
-        why = f"{top.path}: {top.reason}" + (f" (+{len(m.files) - 1} more)" if len(m.files) > 1 else "")
+        why = (f"{top.path}: {top.reason}" if top.path else top.reason) + (
+            f" (+{len(m.files) - 1} more)" if len(m.files) > 1 else ""
+        )
         if m.installed is False:
             why = f"not installed in {p.database}"
         table.add_row(m.name, f"[{ACTION_STYLE[m.action]}]{m.action}[/]", why)
     console.print(table)
 
 
+def _wait_job(core: client.Core, job: dict[str, Any]) -> dict[str, Any]:
+    """Poll a core job to its end, printing each new progress message."""
+    message = None
+    while job["state"] not in ("done", "failed", "cancelled"):
+        if job.get("message") and job["message"] != message:
+            message = job["message"]
+            console.print(f"  [dim]{message}[/]")
+        time.sleep(0.3)
+        job = core.call("GET", f"/jobs/{job['id']}")
+    return job
+
+
 @app.command("upgrade")
 def upgrade_cmd(
     project: ProjectArg,
     plan_only: Annotated[bool, typer.Option("--plan", help="Show the plan without running it")] = False,
+    no_snapshot: Annotated[bool, typer.Option("--no-snapshot", help="Skip the snapshot taken first")] = False,
+    test: Annotated[bool, typer.Option("--test", help="Run the upgraded modules' tests (--test-enable)")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable plan")] = False,
 ) -> None:
-    """Show which changed modules need an upgrade, a restart or a browser refresh."""
-    _pid, _path, p = _upgrade_plan(project)
+    """Upgrade only the changed modules that need it (-u), restart once, or say which need a browser refresh.
+    With --plan, only show what would run."""
+    pid, _path, p = _upgrade_plan(project)
     if as_json:
         typer.echo(p.model_dump_json(indent=2))
         return
     _print_upgrade_plan(p)
+    if plan_only or not p.modules:
+        return
+    core = _core()
+    try:
+        job = core.call("POST", f"/projects/{pid}/upgrade", {"snapshot": not no_snapshot, "test": test})
+    except client.ApiError as exc:
+        raise _fail(exc) from exc
+    job = _wait_job(core, job)
+    if job["state"] != "done":
+        data = job.get("error_data") or {}
+        console.print(f"[red]{job.get('error') or 'The upgrade failed'}[/]")
+        for line in data.get("tail", [])[-15:]:
+            console.print(f"  {line}", markup=False, highlight=False)
+        if data.get("log_path"):
+            console.print(f"Full log: {data['log_path']}")
+        if data.get("snapshot_id") is not None:
+            console.print(f"Roll back: odoodeck db rollback {data['database']} {data['snapshot_id']}")
+        raise typer.Exit(1)
+    out = core.call("GET", f"/jobs/{job['id']}/upgrade")
+    if out["upgraded"]:
+        console.print(
+            f"[green]Upgraded[/] {', '.join(out['upgraded'])}" + ("" if out["started"] else " (Odoo stays stopped)")
+        )
+    elif out["restarted"]:
+        console.print("[green]Restarted[/] Odoo")
+    if out["refresh"]:
+        console.print(f"Hard-refresh the browser for {', '.join(out['refresh'])} (web assets changed).")
+    if out["snapshot_id"] is not None:
+        console.print(f"[dim]Snapshot {out['snapshot_id']} of {out['database']} taken first.[/]")
 
 
 def _print_plan(plan: workspace.ImportPlan) -> None:
