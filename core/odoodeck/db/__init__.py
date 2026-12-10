@@ -44,9 +44,10 @@ class Server:
     password: str | None
 
 
-def server(conn: sqlite3.Connection | None = None) -> Server:
-    """The PostgreSQL server projects use: settings, else localhost:5432 with the saved user and password."""
-    user = credentials.default_pg_user()
+def server(conn: sqlite3.Connection | None = None, user: str | None = None) -> Server:
+    """The PostgreSQL server projects use: settings, else localhost:5432 with the saved user and password.
+    `user` is a project's own db_user, when project.toml names one."""
+    user = user or credentials.default_pg_user()
     return Server(
         host=settings.get(PG_HOST, conn) or "localhost",
         port=int(settings.get(PG_PORT, conn) or 5432),

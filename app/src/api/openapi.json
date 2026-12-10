@@ -1483,6 +1483,149 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/modules": {
+      "get": {
+        "summary": "List Modules",
+        "description": "Every module on the addons path, with its state in the project's database when it can be asked.",
+        "operationId": "list_modules_api_v1_projects__project_id__modules_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/modules/{action}": {
+      "post": {
+        "summary": "Run Modules",
+        "description": "Snapshot, stop, `-i` or `-u` the modules with `--stop-after-init`, then start again if it was running\n(job). Leaves the smart upgrade baseline as it is.",
+        "operationId": "run_modules_api_v1_projects__project_id__modules__action__post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "install",
+                "upgrade"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/modules": {
+      "get": {
+        "summary": "Modules Result",
+        "description": "What a finished module install or upgrade job did.",
+        "operationId": "modules_result_api_v1_jobs__job_id__modules_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulesRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions": {
       "get": {
         "summary": "List Versions",
@@ -2642,6 +2785,98 @@
         ],
         "title": "LogEntryOut"
       },
+      "ModuleOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Technical name (the folder)"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The manifest's name"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "The manifest's version"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "core",
+              "enterprise",
+              "project"
+            ],
+            "title": "Kind",
+            "description": "Which addons_path folder it comes from"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "ir_module_module.state (installed, uninstalled, to upgrade...); null when the database doesn't list it yet or can't be asked"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version",
+            "description": "ir_module_module.latest_version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "summary",
+          "application",
+          "kind",
+          "path",
+          "state",
+          "installed_version"
+        ],
+        "title": "ModuleOut"
+      },
       "ModulePlan": {
         "properties": {
           "name": {
@@ -2697,6 +2932,116 @@
           "files"
         ],
         "title": "ModulePlan"
+      },
+      "ModulesIn": {
+        "properties": {
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Modules",
+            "description": "Technical names"
+          },
+          "snapshot": {
+            "type": "boolean",
+            "title": "Snapshot",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "title": "ModulesIn"
+      },
+      "ModulesOut": {
+        "properties": {
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database"
+          },
+          "database_reachable": {
+            "type": "boolean",
+            "title": "Database Reachable",
+            "description": "The module states come from the database"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleOut"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "database",
+          "database_reachable",
+          "modules"
+        ],
+        "title": "ModulesOut"
+      },
+      "ModulesRunOut": {
+        "properties": {
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "upgrade"
+            ],
+            "title": "Action"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modules"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "log_path": {
+            "type": "string",
+            "title": "Log Path"
+          },
+          "started": {
+            "type": "boolean",
+            "title": "Started",
+            "description": "The instance was started again afterwards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "database",
+          "action",
+          "modules",
+          "snapshot_id",
+          "log_path",
+          "started"
+        ],
+        "title": "ModulesRunOut"
       },
       "PlanFix": {
         "properties": {

@@ -46,9 +46,10 @@ export function connectLive(queryClient: QueryClient) {
         void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
         void queryClient.invalidateQueries({ queryKey: ["project"] }); // a create or restore may link one
       }
-      if (kind === "project.upgrade" || kind === "db.rollback") {
+      if (kind === "project.upgrade" || kind === "project.modules" || kind === "db.rollback") {
         void queryClient.invalidateQueries({ queryKey: ["upgrade-plan"] });
         void queryClient.invalidateQueries({ queryKey: ["snapshots"] });
+        void queryClient.invalidateQueries({ queryKey: ["modules"] }); // states in the database moved
       }
       if (kind.startsWith("versions.")) {
         void queryClient.invalidateQueries({ queryKey: ["versions"] });

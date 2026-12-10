@@ -66,8 +66,8 @@ class Hooks:
     runner: procs.Runner = procs.run_lines
 
 
-def odoo_args(database: str, modules: list[str], test: bool) -> list[str]:
-    args = ["-d", database, "-u", ",".join(modules), "--stop-after-init", "--no-http"]
+def odoo_args(database: str, modules: list[str], test: bool, flag: str = "-u") -> list[str]:
+    args = ["-d", database, flag, ",".join(modules), "--stop-after-init", "--no-http"]
     return [*args, "--test-enable"] if test else args
 
 
@@ -99,6 +99,68 @@ def failed_module(lines: list[str], modules: list[str], folders: dict[str, str])
     return found
 
 
+def odoo_pass(
+    project_file: Path,
+    database: str,
+    modules: list[str],
+    args: list[str],
+    hooks: Hooks,
+    snapshot: bool,
+    progress: Progress,
+    folders: dict[str, str],
+    verb: str,
+) -> tuple[int | None, Path, bool]:
+    """Snapshot (optional) -> stop -> one `odoo-bin ... --stop-after-init` run -> start again if it was running.
+    Returns (snapshot id, log path, started again). A failed run raises UpgradeFailed and leaves Odoo stopped."""
+    snapshot_id: int | None = None
+    if snapshot:
+        progress(0.02, f"Snapshotting {database}")
+        snapshot_id = hooks.snapshot(lambda f, m: progress(0.02 + f * 0.28, m))
+    progress(0.3, "Stopping Odoo")
+    was_running = hooks.stop()
+    command, cwd = hooks.command(lambda f, m: progress(0.3 + f * 0.1, m))
+    log_path = project_file.parent / odoo_conf.CONF_DIR / "logs" / "upgrade.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    tail: list[str] = []
+    progress(0.4, f"{verb.removesuffix('e')}ing {', '.join(modules)}")
+    with log_path.open("w", encoding="utf-8") as log:
+
+        def on_line(line: str) -> None:
+            log.write(line + "\n")
+            if not line.strip():
+                return
+            tail.append(line)
+            del tail[:-400]
+            text = line.split(": ", 1)[-1].strip()
+            if text:
+                progress(0.5, text[:160])
+
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+        code = hooks.runner([*command, *args], on_line, env=env, cwd=str(cwd))
+    if code != 0:
+        module = failed_module(tail, modules, folders)
+        title = f"{verb} failed in {module}" if module else f"{verb} failed"
+        raise UpgradeFailed(
+            title,
+            "\n".join(tail[-TAIL:]),
+            {
+                "database": database,
+                "module": module,
+                "modules": modules,
+                "snapshot_id": snapshot_id,
+                "log_path": str(log_path),
+                "exit_code": code,
+                "tail": tail[-TAIL:],
+            },
+        )
+    started = False
+    if was_running:
+        progress(0.9, "Starting Odoo")
+        hooks.start(lambda f, m: progress(0.9 + f * 0.1, m))
+        started = True
+    return snapshot_id, log_path, started
+
+
 def execute(
     conn: sqlite3.Connection,
     project_id: int,
@@ -119,53 +181,17 @@ def execute(
     log_path: Path | None = None
     restarted = started = False
     if upgrade_mods:
-        if body.snapshot:
-            progress(0.02, f"Snapshotting {p.database}")
-            snapshot_id = hooks.snapshot(lambda f, m: progress(0.02 + f * 0.28, m))
-        progress(0.3, "Stopping Odoo")
-        was_running = hooks.stop()
-        command, cwd = hooks.command(lambda f, m: progress(0.3 + f * 0.1, m))
-        log_path = project_file.parent / odoo_conf.CONF_DIR / "logs" / "upgrade.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        tail: list[str] = []
-        progress(0.4, f"Upgrading {', '.join(upgrade_mods)}")
-        with log_path.open("w", encoding="utf-8") as log:
-
-            def on_line(line: str) -> None:
-                log.write(line + "\n")
-                if not line.strip():
-                    return
-                tail.append(line)
-                del tail[:-400]
-                text = line.split(": ", 1)[-1].strip()
-                if text:
-                    progress(0.5, text[:160])
-
-            env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-            code = hooks.runner(
-                [*command, *odoo_args(p.database, upgrade_mods, body.test)], on_line, env=env, cwd=str(cwd)
-            )
-        if code != 0:
-            folders = {m.name: m.path for m in p.modules}
-            module = failed_module(tail, upgrade_mods, folders)
-            title = f"Upgrade failed in {module}" if module else "Upgrade failed"
-            raise UpgradeFailed(
-                title,
-                "\n".join(tail[-TAIL:]),
-                {
-                    "database": p.database,
-                    "module": module,
-                    "modules": upgrade_mods,
-                    "snapshot_id": snapshot_id,
-                    "log_path": str(log_path),
-                    "exit_code": code,
-                    "tail": tail[-TAIL:],
-                },
-            )
-        if was_running:
-            progress(0.9, "Starting Odoo")
-            hooks.start(lambda f, m: progress(0.9 + f * 0.1, m))
-            started = True
+        snapshot_id, log_path, started = odoo_pass(
+            project_file,
+            p.database,
+            upgrade_mods,
+            odoo_args(p.database, upgrade_mods, body.test),
+            hooks,
+            body.snapshot,
+            progress,
+            {m.name: m.path for m in p.modules},
+            "Upgrade",
+        )
     elif restart_needed and hooks.is_running():
         progress(0.2, "Restarting Odoo")
         hooks.stop()

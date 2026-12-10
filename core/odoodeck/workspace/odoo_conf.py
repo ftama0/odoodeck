@@ -7,6 +7,7 @@ from Credential Manager and appear only in this file.
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from odoodeck import credentials
 from odoodeck.workspace import project_toml
@@ -50,16 +51,25 @@ class GeneratedConf:
         return "\n".join(lines) + "\n"
 
 
-def addons_path(project_file: Path, project: ProjectToml) -> list[Path]:
+FolderKind = Literal["core", "enterprise", "project"]
+
+
+def addons_folders(project_file: Path, project: ProjectToml) -> list[tuple[Path, FolderKind]]:
     """Core addons, then Enterprise (enterprise edition only), then the project's addons, in that order.
     A core folder the source doesn't have is left out (packaged sources ship only odoo/addons), since Odoo
     refuses an addons_path entry that doesn't exist."""
     odoo = project_toml.resolve(project_file, project.paths.odoo)
-    folders = [f for f in (odoo / "addons", odoo / "odoo" / "addons") if f.is_dir()]
+    folders: list[tuple[Path, FolderKind]] = [
+        (f, "core") for f in (odoo / "addons", odoo / "odoo" / "addons") if f.is_dir()
+    ]
     if project.edition == "enterprise" and project.paths.enterprise:
-        folders.append(project_toml.resolve(project_file, project.paths.enterprise))
-    folders += [project_toml.resolve(project_file, a) for a in project.paths.addons]
+        folders.append((project_toml.resolve(project_file, project.paths.enterprise), "enterprise"))
+    folders += [(project_toml.resolve(project_file, a), "project") for a in project.paths.addons]
     return folders
+
+
+def addons_path(project_file: Path, project: ProjectToml) -> list[Path]:
+    return [f for f, _ in addons_folders(project_file, project)]
 
 
 def build(project_file: Path, project: ProjectToml, http_port: int, gevent_port: int) -> GeneratedConf:

@@ -163,3 +163,17 @@ export function useUpgradePlan(id: Ref<number>, enabled: Ref<boolean> = ref(true
     },
   });
 }
+
+export function useProjectModules(id: Ref<number>) {
+  return useQuery({
+    queryKey: ["modules", id],
+    enabled: computed(() => api.value !== null),
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/projects/{project_id}/modules", {
+        params: { path: { project_id: id.value } },
+      });
+      if (error || !data) throw coreError(error, "The modules did not load");
+      return data;
+    },
+  });
+}

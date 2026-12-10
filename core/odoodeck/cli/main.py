@@ -34,6 +34,7 @@ from odoodeck import (
 from odoodeck.db import backups, snapshots
 from odoodeck.git import repos
 from odoodeck.runner import RunnerError, prepare
+from odoodeck.upgrade import modules as project_modules
 from odoodeck.workspace import odoo_conf, project_toml
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
@@ -892,6 +893,87 @@ def upgrade_cmd(
         console.print(f"Hard-refresh the browser for {', '.join(out['refresh'])} (web assets changed).")
     if out["snapshot_id"] is not None:
         console.print(f"[dim]Snapshot {out['snapshot_id']} of {out['database']} taken first.[/]")
+
+
+modules_app = typer.Typer(no_args_is_help=True, help="Modules on a project's addons path.")
+app.add_typer(modules_app, name="modules")
+STATE_STYLE = {"installed": "green", "to upgrade": "yellow", "to install": "yellow", "to remove": "red"}
+
+
+@modules_app.command("list")
+def modules_list(
+    project: ProjectArg,
+    show_all: Annotated[bool, typer.Option("--all", help="Include core and Enterprise modules")] = False,
+    installed_only: Annotated[bool, typer.Option("--installed", help="Only modules installed in the database")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable list")] = False,
+) -> None:
+    """The project's modules and their state in its database (project addons only, unless --all)."""
+    path = _project_file(project)
+    project_conf = project_toml.read(path)
+    name = project_conf.database.name
+    with closing(state.connect()) as conn:
+        srv = db.server(conn, str(project_conf.options.get("db_user") or "") or None)
+    out = project_modules.listing(path, project_modules.db_states(srv, name) if name else None)
+    rows = [
+        m for m in out.modules if (show_all or m.kind == "project") and (not installed_only or m.state == "installed")
+    ]
+    if as_json:
+        typer.echo(project_modules.ModulesOut(**{**out.model_dump(), "modules": rows}).model_dump_json(indent=2))
+        return
+    if not out.database:
+        console.print("[yellow]project.toml names no database; states are unknown.[/]")
+    elif not out.database_reachable:
+        console.print(f"[yellow]Could not ask {out.database}; states are unknown.[/]")
+    table = Table(header_style="bold")
+    for col in ("Module", "Title", "Version", "State", "From"):
+        table.add_column(col)
+    for m in rows:
+        st = m.state or "-"
+        table.add_row(m.name, m.title, m.version or "", f"[{STATE_STYLE.get(st, 'dim')}]{st}[/]", m.kind)
+    console.print(table)
+
+
+def _modules_run(project: str, action: str, names: list[str], no_snapshot: bool) -> None:
+    path = _project_file(project)
+    with closing(state.connect()) as conn:
+        pid = next(r["id"] for r in conn.execute("SELECT id, toml_path FROM projects") if Path(r["toml_path"]) == path)
+    core = _core()
+    try:
+        job = core.call("POST", f"/projects/{pid}/modules/{action}", {"modules": names, "snapshot": not no_snapshot})
+    except client.ApiError as exc:
+        raise _fail(exc) from exc
+    job = _wait_job(core, job)
+    if job["state"] != "done":
+        data = job.get("error_data") or {}
+        console.print(f"[red]{job.get('error') or f'The {action} failed'}[/]")
+        for line in data.get("tail", [])[-15:]:
+            console.print(f"  {line}", markup=False, highlight=False)
+        if data.get("log_path"):
+            console.print(f"Full log: {data['log_path']}")
+        if data.get("snapshot_id") is not None:
+            console.print(f"Roll back: odoodeck db rollback {data['database']} {data['snapshot_id']}")
+        raise typer.Exit(1)
+    out = core.call("GET", f"/jobs/{job['id']}/modules")
+    verb = "Installed" if action == "install" else "Upgraded"
+    console.print(f"[green]{verb}[/] {', '.join(out['modules'])}" + ("" if out["started"] else " (Odoo stays stopped)"))
+    if out["snapshot_id"] is not None:
+        console.print(f"[dim]Snapshot {out['snapshot_id']} of {out['database']} taken first.[/]")
+
+
+ModulesArg = Annotated[list[str], typer.Argument(help="Technical module names")]
+NoSnapshot = Annotated[bool, typer.Option("--no-snapshot", help="Skip the snapshot taken first")]
+
+
+@modules_app.command("install")
+def modules_install(project: ProjectArg, modules: ModulesArg, no_snapshot: NoSnapshot = False) -> None:
+    """Install modules (-i) in the project's database: snapshot, stop, install, start again."""
+    _modules_run(project, "install", modules, no_snapshot)
+
+
+@modules_app.command("upgrade")
+def modules_upgrade(project: ProjectArg, modules: ModulesArg, no_snapshot: NoSnapshot = False) -> None:
+    """Upgrade modules (-u) in the project's database: snapshot, stop, upgrade, start again."""
+    _modules_run(project, "upgrade", modules, no_snapshot)
 
 
 def _print_plan(plan: workspace.ImportPlan) -> None:

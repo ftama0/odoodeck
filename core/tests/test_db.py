@@ -373,3 +373,9 @@ def test_cli_snapshot_list_and_drop_removes_snapshots(pg, scratch, fake_odoo, tm
     with db.connect(pg) as conn:
         assert not db.exists(conn, snap["snapshot_db"])
     assert not (project_file.parent / "data" / "snapshots" / str(snap["id"])).exists()
+
+
+def test_server_logs_in_as_a_projects_own_db_user(monkeypatch):
+    monkeypatch.setattr(credentials, "pg_password", lambda user: f"pw-{user}")
+    srv = db.server(user="odoo")
+    assert (srv.user, srv.password) == ("odoo", "pw-odoo")

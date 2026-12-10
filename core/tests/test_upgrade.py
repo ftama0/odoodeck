@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 from odoodeck import state
 from odoodeck.cli.main import app as cli
 from odoodeck.events import EventBus
-from odoodeck.upgrade import UpgradeError, plan, save_baseline
+from odoodeck.upgrade import UpgradeError, modules, plan, save_baseline
 from odoodeck.upgrade.classify import classify, manifest_files, python_change
 from odoodeck.upgrade.run import Choice, Hooks, UpgradeFailed, UpgradeIn, execute, failed_module
 from odoodeck.upgrade.watch import ChangeWatcher
@@ -412,3 +412,71 @@ def test_line_ending_warnings_do_not_end_up_in_paths(project):
         paths = [r["path"] for r in conn.execute("SELECT path FROM upgrade_baseline_files")]
     assert sorted(paths) == ["my_mod/models/thing.py", "my_mod/views/thing.xml"]
     assert make_plan(project).modules == []
+
+
+# Modules tab (T-32): list with database states, install/upgrade through the same run.
+
+
+def test_modules_list_every_module_on_the_path_with_its_state(project):
+    touch(project["toml"].parent.parent / "src" / "odoo" / "addons" / "base" / "__manifest__.py", "{'name': 'Base'}\n")
+    states = {"my_mod": ("installed", "18.0.1.0"), "base": ("installed", "18.0.1.3")}
+    out = modules.listing(project["toml"], states)
+    found = {m.name: (m.kind, m.state, m.title) for m in out.modules}
+    assert found == {
+        "base": ("core", "installed", "Base"),
+        "my_mod": ("project", "installed", "Mine"),
+        "other_mod": ("project", None, "Other"),
+    }
+    assert (out.database, out.database_reachable) == ("proj_db", True)
+    assert not modules.listing(project["toml"], None).database_reachable
+
+
+def test_install_runs_odoo_with_i_and_leaves_the_upgrade_baseline(project, fake_core):
+    make_plan(project)
+    commit(project["repo"], "my_mod/views/thing.xml", "<odoo><i/></odoo>\n")
+    body = modules.ModulesIn(modules=["other_mod", "my_mod"])
+    out = modules.execute(project["toml"], "install", body, fake_core.hooks(), lambda f, m: None)
+    assert fake_core.calls == ["snapshot", "stop", "odoo", "start"]
+    assert fake_core.args()[4:8] == ["-i", "my_mod,other_mod", "--stop-after-init", "--no-http"]
+    assert (out.modules, out.snapshot_id, out.started) == (["my_mod", "other_mod"], 7, True)
+    assert actions(make_plan(project)) == {"my_mod": "upgrade"}  # the smart upgrade still sees the change
+
+
+def test_a_failed_module_upgrade_names_the_module(project, fake_core, monkeypatch):
+    monkeypatch.setenv("FAKE_ODOO_FAIL", str(project["repo"] / "my_mod"))
+    with pytest.raises(UpgradeFailed) as exc:
+        modules.execute(project["toml"], "upgrade", modules.ModulesIn(modules=["my_mod"]), fake_core.hooks(), print)
+    assert exc.value.title == "Upgrade failed in my_mod"
+    assert fake_core.args()[4:6] == ["-u", "my_mod"]
+    assert fake_core.calls == ["snapshot", "stop", "odoo"]
+
+
+def test_modules_check_names_and_database(project):
+    with pytest.raises(modules.ModulesError) as exc:
+        modules.check(project["toml"], modules.ModulesIn(modules=["my_mod", "nope"]))
+    assert (exc.value.status, exc.value.code) == (422, "MODULE_NOT_FOUND")
+    project_toml.write(
+        project_toml.read(project["toml"]).model_copy(update={"database": TomlDatabase()}), project["toml"]
+    )
+    with pytest.raises(modules.ModulesError) as exc:
+        modules.check(project["toml"], modules.ModulesIn(modules=["my_mod"]))
+    assert exc.value.code == "NO_DATABASE"
+
+
+def test_modules_api_and_cli(project):
+    with client_with() as c:
+        r = c.get(f"/api/v1/projects/{project['id']}/modules", headers=AUTH)
+        assert r.status_code == 200
+        assert {m["name"] for m in r.json()["modules"]} == {"my_mod", "other_mod"}
+        bad = c.post(f"/api/v1/projects/{project['id']}/modules/install", json={"modules": ["nope"]}, headers=AUTH)
+        assert (bad.status_code, bad.json()["code"]) == (422, "MODULE_NOT_FOUND")
+        assert c.post("/api/v1/projects/999/modules/upgrade", json={"modules": ["x"]}, headers=AUTH).status_code == 404
+        assert (
+            c.post(
+                f"/api/v1/projects/{project['id']}/modules/remove", json={"modules": ["my_mod"]}, headers=AUTH
+            ).status_code
+            == 422
+        )
+    result = CliRunner().invoke(cli, ["modules", "list", str(project["id"])])
+    assert result.exit_code == 0, result.output
+    assert "my_mod" in result.output and "other_mod" in result.output

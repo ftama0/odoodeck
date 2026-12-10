@@ -46,6 +46,8 @@ PARITY: dict[str, tuple[str, ...]] = {
     "POST /projects/{project_id}/git/{repo}/switch": ("git", "switch"),
     "GET /projects/{project_id}/upgrade/plan": ("upgrade", "--plan"),
     "POST /projects/{project_id}/upgrade": ("upgrade", "--no-snapshot"),
+    "GET /projects/{project_id}/modules": ("modules", "list", "--all"),
+    "POST /projects/{project_id}/modules/{action}": ("modules", "install", "--no-snapshot"),
     "GET /versions": ("versions", "list"),
     "POST /versions": ("versions", "download"),
     "GET /versions/remote": ("versions", "remote"),
@@ -61,6 +63,7 @@ PLUMBING = {
     "GET /jobs/{job_id}/backup": "the result of db backup, printed by the command",
     "GET /jobs/{job_id}/restore": "the result of db restore, printed by the command",
     "GET /jobs/{job_id}/upgrade": "the result of upgrade, printed by the command",
+    "GET /jobs/{job_id}/modules": "the result of modules install/upgrade, printed by the command",
 }
 
 

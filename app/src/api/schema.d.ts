@@ -615,6 +615,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Modules
+         * @description Every module on the addons path, with its state in the project's database when it can be asked.
+         */
+        get: operations["list_modules_api_v1_projects__project_id__modules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/modules/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Modules
+         * @description Snapshot, stop, `-i` or `-u` the modules with `--stop-after-init`, then start again if it was running
+         *     (job). Leaves the smart upgrade baseline as it is.
+         */
+        post: operations["run_modules_api_v1_projects__project_id__modules__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Modules Result
+         * @description What a finished module install or upgrade job did.
+         */
+        get: operations["modules_result_api_v1_jobs__job_id__modules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/versions": {
         parameters: {
             query?: never;
@@ -1070,6 +1131,46 @@ export interface components {
             /** Line */
             line?: number | null;
         };
+        /** ModuleOut */
+        ModuleOut: {
+            /**
+             * Name
+             * @description Technical name (the folder)
+             */
+            name: string;
+            /**
+             * Title
+             * @description The manifest's name
+             */
+            title: string;
+            /**
+             * Version
+             * @description The manifest's version
+             */
+            version: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Application */
+            application: boolean;
+            /**
+             * Kind
+             * @description Which addons_path folder it comes from
+             * @enum {string}
+             */
+            kind: "core" | "enterprise" | "project";
+            /** Path */
+            path: string;
+            /**
+             * State
+             * @description ir_module_module.state (installed, uninstalled, to upgrade...); null when the database doesn't list it yet or can't be asked
+             */
+            state: string | null;
+            /**
+             * Installed Version
+             * @description ir_module_module.latest_version
+             */
+            installed_version: string | null;
+        };
         /** ModulePlan */
         ModulePlan: {
             /** Name */
@@ -1091,6 +1192,52 @@ export interface components {
             installed: boolean | null;
             /** Files */
             files: components["schemas"]["FileChange"][];
+        };
+        /** ModulesIn */
+        ModulesIn: {
+            /**
+             * Modules
+             * @description Technical names
+             */
+            modules: string[];
+            /**
+             * Snapshot
+             * @default true
+             */
+            snapshot: boolean;
+        };
+        /** ModulesOut */
+        ModulesOut: {
+            /** Database */
+            database: string | null;
+            /**
+             * Database Reachable
+             * @description The module states come from the database
+             */
+            database_reachable: boolean;
+            /** Modules */
+            modules: components["schemas"]["ModuleOut"][];
+        };
+        /** ModulesRunOut */
+        ModulesRunOut: {
+            /** Database */
+            database: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "install" | "upgrade";
+            /** Modules */
+            modules: string[];
+            /** Snapshot Id */
+            snapshot_id: number | null;
+            /** Log Path */
+            log_path: string;
+            /**
+             * Started
+             * @description The instance was started again afterwards
+             */
+            started: boolean;
         };
         /** PlanFix */
         PlanFix: {
@@ -2749,6 +2896,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpgradeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_modules_api_v1_projects__project_id__modules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_modules_api_v1_projects__project_id__modules__action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                action: "install" | "upgrade";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModulesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    modules_result_api_v1_jobs__job_id__modules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulesRunOut"];
                 };
             };
             /** @description Validation Error */

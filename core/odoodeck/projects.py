@@ -3,7 +3,6 @@
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -11,6 +10,7 @@ from odoodeck import envs
 from odoodeck.runner import InstanceInfo, State
 from odoodeck.workspace import odoo_conf, project_toml
 from odoodeck.workspace.models import Edition
+from odoodeck.workspace.odoo_conf import FolderKind
 
 
 class ProjectOut(BaseModel):
@@ -107,9 +107,6 @@ def toml_of(conn: sqlite3.Connection, project_id: int) -> Path | None:
     return Path(row["toml_path"]) if row else None
 
 
-FolderKind = Literal["core", "enterprise", "project"]
-
-
 class AddonsFolder(BaseModel):
     path: str
     kind: FolderKind
@@ -127,16 +124,11 @@ class ProjectDetail(BaseModel):
 
 def detail(project_file: Path) -> ProjectDetail:
     project = project_toml.read(project_file)
-    folders = odoo_conf.addons_path(project_file, project)
-    core = 2
-    enterprise = 1 if project.edition == "enterprise" and project.paths.enterprise else 0
-    kinds: list[FolderKind] = ["core"] * core
-    kinds += ["enterprise"] * enterprise
-    kinds += ["project"] * (len(folders) - core - enterprise)
+    folders = odoo_conf.addons_folders(project_file, project)
     major = int(project.odoo_version.split(".")[0]) if project.odoo_version[:2].isdigit() else 0
     return ProjectDetail(
         folder=str(project_file.parent),
         database=project.database.name,
         python=envs.PYTHON_FOR_SERIES.get(major, envs.DEFAULT_PYTHON),
-        addons_path=[AddonsFolder(path=str(p), kind=k, exists=p.is_dir()) for p, k in zip(folders, kinds, strict=True)],
+        addons_path=[AddonsFolder(path=str(p), kind=k, exists=p.is_dir()) for p, k in folders],
     )

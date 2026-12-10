@@ -8,6 +8,7 @@ import { useRoute, useRouter } from "vue-router";
 import DatabaseDetail from "../components/DatabaseDetail.vue";
 import GitPanel from "../components/GitPanel.vue";
 import LogDock from "../components/LogDock.vue";
+import ModulesPanel from "../components/ModulesPanel.vue";
 import SmartUpgrade from "../components/SmartUpgrade.vue";
 import DButton from "../components/ui/DButton.vue";
 import DTabs from "../components/ui/DTabs.vue";
@@ -25,7 +26,7 @@ type Hint = { text: string; action?: "rebuild" | "health" | "logs" };
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "logs", label: "Logs" },
-  { id: "modules", label: "Modules", disabled: "Arrives in a later milestone" },
+  { id: "modules", label: "Modules" },
   { id: "database", label: "Database" },
   { id: "git", label: "Git" },
   { id: "config", label: "Configuration", disabled: "Arrives in a later milestone" },
@@ -425,6 +426,7 @@ watch(id, () => {
         </p>
       </template>
 
+      <ModulesPanel v-else-if="tab === 'modules'" :project-id="project.id" @open-tab="tab = $event" />
       <GitPanel v-else-if="tab === 'git'" :project-id="project.id" />
     </div>
 

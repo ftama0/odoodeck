@@ -37,6 +37,7 @@ from odoodeck.events import EventBus
 from odoodeck.git import repos
 from odoodeck.jobs import JobContext, JobError, JobManager, JobState
 from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict, prepare
+from odoodeck.upgrade import modules as project_modules
 from odoodeck.upgrade import run as upgrade_run
 from odoodeck.upgrade.watch import ChangeWatcher
 from odoodeck.workspace import project_toml
@@ -742,16 +743,8 @@ def create_app(
     upgrading: set[int] = set()
     upgrading_lock = threading.Lock()
 
-    @v1.post("/projects/{project_id}/upgrade", status_code=202)
-    def run_upgrade(project_id: int, body: upgrade_run.UpgradeIn) -> JobOut:
-        """Snapshot, stop, `-u <modules> --stop-after-init`, start, then record the new baseline (job).
-        A restart-only plan restarts a running instance once."""
-        path = project_file(project_id)
-        current = upgrade_plan_for(project_id)
-        with upgrading_lock:
-            if project_id in upgrading:
-                raise ProblemError(409, "UPGRADE_BUSY", "An upgrade of this project is already running")
-            upgrading.add(project_id)
+    def odoo_hooks(project_id: int, path: Path, database: str) -> upgrade_run.Hooks:
+        """The run's links to the instance, the snapshots and the generated odoo.conf."""
 
         def is_running() -> bool:
             return run.info(project_id).state in ("starting", "running")
@@ -762,23 +755,46 @@ def create_app(
             return was
 
         def snapshot(progress: Callable[[float, str], None]) -> int:
+            user = str(project_toml.read(path).options.get("db_user") or "") or None  # the login Odoo uses
             with closing(state.connect()) as conn:
-                link = db.links(conn).get(current.database)
-                srv = db.server(conn)
-            snap = snapshots.take(srv, current.database, db.data_dir(link), progress, "Before upgrade", "automatic")
+                link = db.links(conn).get(database)
+                srv = db.server(conn, user)
+            snap = snapshots.take(srv, database, db.data_dir(link), progress, "Before upgrade", "automatic")
             return snap.id
 
         def command(progress: Callable[[float, str], None]) -> tuple[list[str], Path]:
             cmd = prepare(project_id, path, progress, check_free=False)
             return cmd.args, cmd.cwd
 
-        hooks = upgrade_run.Hooks(
+        return upgrade_run.Hooks(
             command=command,
             snapshot=snapshot,
             stop=stop,
             start=lambda progress: run.start(project_id, path, progress),
             is_running=is_running,
         )
+
+    def claim(project_id: int) -> None:
+        with upgrading_lock:
+            if project_id in upgrading:
+                raise ProblemError(
+                    409, "UPGRADE_BUSY", "An upgrade or module install of this project is already running"
+                )
+            upgrading.add(project_id)
+
+    def release(project_id: int) -> None:
+        with upgrading_lock:
+            upgrading.discard(project_id)
+
+    @v1.post("/projects/{project_id}/upgrade", status_code=202)
+    def run_upgrade(project_id: int, body: upgrade_run.UpgradeIn) -> JobOut:
+        """Snapshot, stop, `-u <modules> --stop-after-init`, start, then record the new baseline (job).
+        A restart-only plan restarts a running instance once."""
+        path = project_file(project_id)
+        current = upgrade_plan_for(project_id)
+        claim(project_id)
+
+        hooks = odoo_hooks(project_id, path, current.database)
 
         def work(ctx: JobContext) -> dict[str, Any]:
             try:
@@ -790,14 +806,12 @@ def create_app(
             except (db.DbError, RunnerError, envs.EnvError) as exc:
                 raise job_error(exc) from exc
             finally:
-                with upgrading_lock:
-                    upgrading.discard(project_id)
+                release(project_id)
 
         try:
             job = jobs.submit("project.upgrade", work)
         except Exception:
-            with upgrading_lock:
-                upgrading.discard(project_id)
+            release(project_id)
             raise
         return JobOut.model_validate(job.to_dict())
 
@@ -805,6 +819,61 @@ def create_app(
     def upgrade_result(job_id: str) -> upgrade_run.UpgradeOut:
         """What a finished upgrade job did."""
         return upgrade_run.UpgradeOut.model_validate(finished(job_id, "project.upgrade"))
+
+    def modules_problem(exc: project_modules.ModulesError) -> ProblemError:
+        return ProblemError(exc.status, exc.code, exc.title, exc.detail)
+
+    @v1.get("/projects/{project_id}/modules")
+    def list_modules(project_id: int) -> project_modules.ModulesOut:
+        """Every module on the addons path, with its state in the project's database when it can be asked."""
+        path = project_file(project_id)
+        try:
+            project = project_toml.read(path)
+            name = project.database.name
+            with closing(state.connect()) as conn:
+                srv = db.server(conn, str(project.options.get("db_user") or "") or None)
+            states = project_modules.db_states(srv, name) if name else None
+            return project_modules.listing(path, states)
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    @v1.post("/projects/{project_id}/modules/{action}", status_code=202)
+    def run_modules(project_id: int, action: project_modules.ModuleAction, body: project_modules.ModulesIn) -> JobOut:
+        """Snapshot, stop, `-i` or `-u` the modules with `--stop-after-init`, then start again if it was running
+        (job). Leaves the smart upgrade baseline as it is."""
+        path = project_file(project_id)
+        try:
+            database, _ = project_modules.check(path, body)
+        except project_modules.ModulesError as exc:
+            raise modules_problem(exc) from exc
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+        claim(project_id)
+        hooks = odoo_hooks(project_id, path, database)
+
+        def work(ctx: JobContext) -> dict[str, Any]:
+            try:
+                return project_modules.execute(path, action, body, hooks, ctx.progress).model_dump()
+            except upgrade_run.UpgradeFailed as exc:
+                raise JobError(exc.title, exc.code, exc.data) from exc
+            except project_modules.ModulesError as exc:
+                raise JobError(exc.title, exc.code) from exc
+            except (db.DbError, RunnerError, envs.EnvError) as exc:
+                raise job_error(exc) from exc
+            finally:
+                release(project_id)
+
+        try:
+            job = jobs.submit("project.modules", work)
+        except Exception:
+            release(project_id)
+            raise
+        return JobOut.model_validate(job.to_dict())
+
+    @v1.get("/jobs/{job_id}/modules")
+    def modules_result(job_id: str) -> project_modules.ModulesRunOut:
+        """What a finished module install or upgrade job did."""
+        return project_modules.ModulesRunOut.model_validate(finished(job_id, "project.modules"))
 
     @v1.get("/versions")
     def list_versions() -> list[versions.VersionOut]:
