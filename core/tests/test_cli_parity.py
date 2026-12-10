@@ -24,6 +24,8 @@ PARITY: dict[str, tuple[str, ...]] = {
     "POST /workspace/apply": ("scan", "--apply"),
     "GET /projects": ("project", "list"),
     "GET /projects/{project_id}": ("conf",),
+    "GET /projects/{project_id}/config": ("config", "show", "--json"),
+    "PATCH /projects/{project_id}": ("config", "set", "--dry-run"),
     "POST /projects/{project_id}/start": ("start",),
     "POST /projects/{project_id}/restart": ("restart",),
     "POST /projects/{project_id}/stop": ("stop",),

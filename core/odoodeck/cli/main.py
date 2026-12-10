@@ -24,6 +24,7 @@ from odoodeck import (
     health,
     paths,
     ports,
+    project_config,
     projects,
     settings,
     state,
@@ -36,6 +37,7 @@ from odoodeck.git import repos
 from odoodeck.runner import RunnerError, prepare
 from odoodeck.upgrade import modules as project_modules
 from odoodeck.workspace import odoo_conf, project_toml
+from odoodeck.workspace.models import Port, TomlDatabase, TomlServer
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
 console = Console()
@@ -169,6 +171,134 @@ def conf_cmd(project: Annotated[str, typer.Argument(help="Project id, name or pr
     typer.echo(odoo_conf.build(path, toml, http, gevent).text(masked=True), nl=False)
 
 
+ProjectArg = Annotated[str, typer.Argument(help="Project id, name or project.toml path")]
+
+config_app = typer.Typer(no_args_is_help=True, help="A project's settings in project.toml.")
+app.add_typer(config_app, name="config")
+
+
+def _config_target(project: str) -> tuple[int, Path]:
+    with closing(state.connect()) as conn:
+        try:
+            path = projects.find(conn, project)
+        except projects.ProjectNotFound as exc:
+            console.print(f"[red]{exc}[/]")
+            raise typer.Exit(2) from exc
+        rows = conn.execute("SELECT id, toml_path FROM projects").fetchall()
+    return next(int(r["id"]) for r in rows if Path(r["toml_path"]) == path), path
+
+
+def _print_config(out: project_config.ConfigOut) -> None:
+    p = out.project
+    srv = p.server
+    rows = [
+        ("Database", p.database.name or "(not set: Odoo asks)"),
+        ("Database filter", p.database.filter or ""),
+        ("HTTP port", str(srv.http_port)),
+        ("gevent port", str(srv.gevent_port)),
+        ("Workers", str(srv.workers)),
+        ("Dev flags", ",".join(srv.dev) or "(none)"),
+        ("Addons", "\n".join(p.paths.addons) or "(none)"),
+        ("Options", "\n".join(f"{k} = {v}" for k, v in p.options.items()) or "(none)"),
+    ]
+    table = Table(show_header=False, box=None)
+    for key, value in rows:
+        table.add_row(f"[bold]{key}[/]", value)
+    console.print(table)
+    console.print(f"[dim]{out.toml_path}[/]")
+
+
+@config_app.command("show")
+def config_show(
+    project: ProjectArg,
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable, with the odoo.conf preview")] = False,
+) -> None:
+    """The project's settings from project.toml."""
+    pid, path = _config_target(project)
+    with closing(state.connect()) as conn:
+        out = project_config.describe(conn, pid, path, project_toml.read(path), running=False)
+    if as_json:
+        typer.echo(out.model_dump_json(indent=2, by_alias=True))
+    else:
+        _print_config(out)
+
+
+@config_app.command("set")
+def config_set(
+    project: ProjectArg,
+    db_name: Annotated[str | None, typer.Option("--db", help="Database name; '' clears it")] = None,
+    db_filter: Annotated[str | None, typer.Option("--db-filter", help="dbfilter; '' clears it")] = None,
+    http_port: Annotated[str | None, typer.Option("--http-port", help="A port, or auto")] = None,
+    gevent_port: Annotated[str | None, typer.Option("--gevent-port", help="A port, or auto")] = None,
+    workers: Annotated[int | None, typer.Option("--workers", help="0 runs one process")] = None,
+    dev: Annotated[
+        str | None, typer.Option("--dev", help="Comma-separated dev flags, e.g. xml,reload; '' clears")
+    ] = None,
+    addons: Annotated[
+        list[str] | None, typer.Option("--addons", help="Addons folder; repeat in order, replaces all")
+    ] = None,
+    option: Annotated[list[str] | None, typer.Option("--option", help="key=value for odoo.conf; repeatable")] = None,
+    unset: Annotated[list[str] | None, typer.Option("--unset-option", help="Remove an odoo.conf option")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Check and show the result without saving")] = False,
+) -> None:
+    """Change settings in project.toml. They apply on the next start."""
+    pid, path = _config_target(project)
+    current = project_toml.read(path)
+    patch = project_config.ConfigPatch()
+    if db_name is not None or db_filter is not None:
+        patch.database = TomlDatabase(
+            name=current.database.name if db_name is None else db_name,
+            filter=current.database.filter if db_filter is None else db_filter,
+        )
+
+    def port(value: str | None, now: Port) -> Port:
+        if value is None:
+            return now
+        if value == "auto":
+            return "auto"
+        if not value.isdigit():
+            console.print(f"[red]{value!r} is not a port.[/] Use a number or auto.")
+            raise typer.Exit(2)
+        return int(value)
+
+    if any(v is not None for v in (http_port, gevent_port, workers, dev)):
+        srv = current.server
+        patch.server = TomlServer(
+            http_port=port(http_port, srv.http_port),
+            gevent_port=port(gevent_port, srv.gevent_port),
+            workers=srv.workers if workers is None else workers,
+            dev=srv.dev if dev is None else [f.strip() for f in dev.split(",") if f.strip()],
+        )
+    if addons is not None:
+        patch.addons = addons
+    if option or unset:
+        options = dict(current.options)
+        for item in option or []:
+            key, sep, value = item.partition("=")
+            if not sep:
+                console.print(f"[red]{item!r} needs the form key=value.[/]")
+                raise typer.Exit(2)
+            options[key.strip()] = value
+        for key in unset or []:
+            options.pop(key, None)
+        patch.options = options
+    try:
+        changed = project_config.apply(path, current, patch)
+    except project_config.ConfigError as exc:
+        console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+        raise typer.Exit(1) from exc
+    if not dry_run:
+        project_config.save(path, changed)
+    with closing(state.connect()) as conn:
+        out = project_config.describe(conn, pid, path, changed, running=False)
+    _print_config(out)
+    console.print(
+        "[yellow]Dry run: nothing saved.[/]"
+        if dry_run
+        else "[green]Saved.[/] A running instance picks it up after a restart."
+    )
+
+
 def _core() -> client.Core:
     try:
         return client.Core()
@@ -225,9 +355,6 @@ def _start(project: str, action: str) -> None:
             console.print(f"[red]{inst.get('error') or 'Odoo stopped'}[/] See: odoodeck logs {project}")
             raise typer.Exit(1)
         time.sleep(0.5)
-
-
-ProjectArg = Annotated[str, typer.Argument(help="Project id, name or project.toml path")]
 
 
 @app.command("start")

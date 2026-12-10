@@ -372,6 +372,104 @@
             }
           }
         }
+      },
+      "patch": {
+        "summary": "Patch Project",
+        "description": "Change the database, server settings, addons folders or extra options in project.toml. With dry_run,\nonly check and preview. Applies on the next start.",
+        "operationId": "patch_project_api_v1_projects__project_id__patch",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/config": {
+      "get": {
+        "summary": "Get Config",
+        "description": "project.toml as it stands, and the odoo.conf and flags a start would use (secrets masked).",
+        "operationId": "get_config_api_v1_projects__project_id__config_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/projects/{project_id}/start": {
@@ -2068,6 +2166,110 @@
           "path"
         ],
         "title": "ConfFound"
+      },
+      "ConfigOut": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectToml"
+          },
+          "toml_path": {
+            "type": "string",
+            "title": "Toml Path"
+          },
+          "addons_resolved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addons Resolved",
+            "description": "The addons entries as absolute paths, in the same order"
+          },
+          "conf_preview": {
+            "type": "string",
+            "title": "Conf Preview",
+            "description": "The odoo.conf a start would write, secrets masked"
+          },
+          "command_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Command Flags",
+            "description": "Flags the start adds after -c odoo.conf"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "An instance runs; changes apply after a restart"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "toml_path",
+          "addons_resolved",
+          "conf_preview",
+          "command_flags",
+          "running"
+        ],
+        "title": "ConfigOut"
+      },
+      "ConfigPatch": {
+        "properties": {
+          "database": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TomlDatabase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TomlServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addons": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Addons",
+            "description": "The project's addons folders, in order"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options",
+            "description": "Replaces every extra odoo.conf option"
+          }
+        },
+        "type": "object",
+        "title": "ConfigPatch",
+        "description": "Only the parts sent change."
       },
       "CredentialsIn": {
         "properties": {

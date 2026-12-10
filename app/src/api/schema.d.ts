@@ -184,6 +184,31 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Patch Project
+         * @description Change the database, server settings, addons folders or extra options in project.toml. With dry_run,
+         *     only check and preview. Applies on the next start.
+         */
+        patch: operations["patch_project_api_v1_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Config
+         * @description project.toml as it stands, and the odoo.conf and flags a start would use (secrets masked).
+         */
+        get: operations["get_config_api_v1_projects__project_id__config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -891,6 +916,52 @@ export interface components {
             addons_path?: string[];
             /** Data Dir */
             data_dir?: string | null;
+        };
+        /** ConfigOut */
+        ConfigOut: {
+            project: components["schemas"]["ProjectToml"];
+            /** Toml Path */
+            toml_path: string;
+            /**
+             * Addons Resolved
+             * @description The addons entries as absolute paths, in the same order
+             */
+            addons_resolved: string[];
+            /**
+             * Conf Preview
+             * @description The odoo.conf a start would write, secrets masked
+             */
+            conf_preview: string;
+            /**
+             * Command Flags
+             * @description Flags the start adds after -c odoo.conf
+             */
+            command_flags: string[];
+            /**
+             * Running
+             * @description An instance runs; changes apply after a restart
+             */
+            running: boolean;
+        };
+        /**
+         * ConfigPatch
+         * @description Only the parts sent change.
+         */
+        ConfigPatch: {
+            database?: components["schemas"]["TomlDatabase"] | null;
+            server?: components["schemas"]["TomlServer"] | null;
+            /**
+             * Addons
+             * @description The project's addons folders, in order
+             */
+            addons?: string[] | null;
+            /**
+             * Options
+             * @description Replaces every extra odoo.conf option
+             */
+            options?: {
+                [key: string]: string;
+            } | null;
         };
         /** CredentialsIn */
         CredentialsIn: {
@@ -2120,6 +2191,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_project_api_v1_projects__project_id__patch: {
+        parameters: {
+            query?: {
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_config_api_v1_projects__project_id__config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigOut"];
                 };
             };
             /** @description Validation Error */

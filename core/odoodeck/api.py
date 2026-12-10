@@ -25,6 +25,7 @@ from odoodeck import (
     gitignore,
     health,
     paths,
+    project_config,
     projects,
     settings,
     state,
@@ -41,7 +42,7 @@ from odoodeck.upgrade import modules as project_modules
 from odoodeck.upgrade import run as upgrade_run
 from odoodeck.upgrade.watch import ChangeWatcher
 from odoodeck.workspace import project_toml
-from odoodeck.workspace.models import ApplyResult, ImportPlan
+from odoodeck.workspace.models import ApplyResult, ImportPlan, ProjectToml
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
 
@@ -465,6 +466,42 @@ def create_app(
             return projects.detail(path)
         except (OSError, ValueError) as exc:
             raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    def config_out(project_id: int, path: Path, project: ProjectToml) -> project_config.ConfigOut:
+        running = run.info(project_id).state in ("starting", "running")
+        with closing(state.connect()) as conn:
+            return project_config.describe(conn, project_id, path, project, running)
+
+    @v1.get("/projects/{project_id}/config")
+    def get_config(project_id: int) -> project_config.ConfigOut:
+        """project.toml as it stands, and the odoo.conf and flags a start would use (secrets masked)."""
+        path = project_file(project_id)
+        try:
+            return config_out(project_id, path, project_toml.read(path))
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    @v1.patch("/projects/{project_id}")
+    def patch_project(
+        project_id: int, body: project_config.ConfigPatch, dry_run: bool = False
+    ) -> project_config.ConfigOut:
+        """Change the database, server settings, addons folders or extra options in project.toml. With dry_run,
+        only check and preview. Applies on the next start."""
+        path = project_file(project_id)
+        try:
+            current = project_toml.read(path)
+        except (OSError, ValueError) as exc:
+            raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+        try:
+            changed = project_config.apply(path, current, body)
+        except project_config.ConfigError as exc:
+            raise ProblemError(422, exc.code, exc.title, exc.detail) from exc
+        if not dry_run:
+            try:
+                project_config.save(path, changed)
+            except OSError as exc:
+                raise ProblemError(409, "PROJECT_TOML_LOCKED", "project.toml could not be written", str(exc)) from exc
+        return config_out(project_id, path, changed)
 
     @v1.post("/projects/{project_id}/start", status_code=202)
     def start_project(project_id: int) -> JobOut:

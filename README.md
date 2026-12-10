@@ -77,6 +77,7 @@ odoodeck upgrade my_project --plan             # what changed and what it needs
 odoodeck upgrade my_project                    # snapshot, -u the changed modules, start again
 odoodeck modules list my_project               # module states in the project's database (--all, --installed)
 odoodeck modules install my_project my_module  # snapshot, -i, start again (also: upgrade)
+odoodeck config set my_project --db my_db --dev xml  # project.toml settings; also: config show
 odoodeck db snapshot my_db -m "before import"  # also: list, create, drop, backup, restore, rollback
 odoodeck versions download 18.0 --enterprise   # also: list, remote, check, update
 odoodeck git status my_project                 # also: fetch, pull, switch

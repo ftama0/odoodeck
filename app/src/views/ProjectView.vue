@@ -5,6 +5,7 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AlertTriangle, ArrowUpCircle, ExternalLink, FolderOpen, GitBranch, Play, RotateCw, Square } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ConfigPanel from "../components/ConfigPanel.vue";
 import DatabaseDetail from "../components/DatabaseDetail.vue";
 import GitPanel from "../components/GitPanel.vue";
 import LogDock from "../components/LogDock.vue";
@@ -29,7 +30,7 @@ const TABS = [
   { id: "modules", label: "Modules" },
   { id: "database", label: "Database" },
   { id: "git", label: "Git" },
-  { id: "config", label: "Configuration", disabled: "Arrives in a later milestone" },
+  { id: "config", label: "Configuration" },
 ];
 
 // What to do about each failure the core reports (spec: Error codes).
@@ -428,6 +429,7 @@ watch(id, () => {
 
       <ModulesPanel v-else-if="tab === 'modules'" :project-id="project.id" @open-tab="tab = $event" />
       <GitPanel v-else-if="tab === 'git'" :project-id="project.id" />
+      <ConfigPanel v-else-if="tab === 'config'" :project-id="project.id" @restart="begin('restart')" />
     </div>
 
     <LogDock v-if="tab !== 'logs'" :project-id="project.id" :running="active" />
