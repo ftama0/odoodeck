@@ -3,7 +3,7 @@ name = "odoodeck"
 version = "0.1.2"
 description = "OdooDeck: manage Odoo versions, projects and databases on Windows"
 authors = ["OdooDeck contributors"]
-license = "Apache-2.0"
+license-file = "../../LICENSE"
 edition = "2024"
 
 [lib]

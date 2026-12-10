@@ -3,7 +3,7 @@
 A desktop app for running Odoo on Windows: Odoo versions, projects, instances, databases and smart upgrades in
 one window, for Odoo 16.0 and later.
 
-> **Not affiliated with Odoo S.A.** OdooDeck is an independent open-source project. It is not affiliated with or
+> **Not affiliated with Odoo S.A.** OdooDeck is an independent, source-available project. It is not affiliated with or
 > endorsed by Odoo S.A. "Odoo" is a trademark of Odoo S.A.
 
 **Status:** beta (milestone M5). Import an existing workspace, run instances, manage databases and snapshots,
@@ -15,6 +15,10 @@ Download `OdooDeck_<version>_x64-setup.exe` (or the `.msi`) from the
 [latest release](https://github.com/ftama0/odoodeck/releases/latest). It installs for your user only and needs no
 administrator rights. At the end it offers to put the `odoodeck` command on your PATH; for a silent install,
 `/S /ADDTOPATH` does the same.
+
+The installers are not code-signed yet, so Windows SmartScreen may show "Windows protected your PC" the first
+time: choose **More info**, then **Run anyway**. Updates are still verified: the in-app updater only installs
+releases signed with OdooDeck's update key.
 
 Bring your own:
 
@@ -116,8 +120,15 @@ After changing the core API, regenerate the TypeScript types with `npm run gen:a
 Pushing a tag `v<version>` that matches `version` in `app/src-tauri/tauri.conf.json` runs
 `.github/workflows/release.yml`. It builds the installers, signs them with Azure Trusted Signing when those
 secrets are set, signs the updater manifest, and attaches everything to a **draft** release. Publish the draft to
-ship it; the updater only sees published releases.
+ship it; the updater only sees published releases, and never pre-releases.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache License 2.0 with the [Commons Clause](https://commonsclause.com/) condition. See [LICENSE](LICENSE).
+
+You may use, change and share OdooDeck for free, including at work and on paid client projects. You may not
+sell it: no selling copies, and no paid product or service (hosting, support, consulting) whose value comes
+entirely or mostly from OdooDeck itself. Because of that condition OdooDeck is source-available, not open source
+in the OSI sense.
+
+Releases up to v0.1.2 were published under plain Apache-2.0 and stay under it.

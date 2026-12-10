@@ -3,7 +3,7 @@ name = "odoodeck"
 version = "0.1.2"
 description = "OdooDeck core: manage Odoo versions, projects, instances and databases on Windows."
 readme = "README.md"
-license = "Apache-2.0"
+license = "LicenseRef-Apache-2.0-with-Commons-Clause"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
