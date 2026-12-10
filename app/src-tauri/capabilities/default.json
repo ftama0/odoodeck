@@ -25,6 +25,7 @@
     "dialog:allow-save",
     "updater:default",
     "process:allow-restart",
-    "dialog:allow-ask"
+    "dialog:allow-ask",
+    "notification:default"
   ]
 }

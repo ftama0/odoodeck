@@ -40,6 +40,8 @@ Nothing installs until you confirm, and never while an upgrade or a restore is r
 
 ## Use
 
+The tray menu starts, stops and opens each project; a job that ends while the window is hidden shows a notification.
+
 Press **Ctrl K** for the command palette. Other shortcuts:
 
 | Keys | Does |
