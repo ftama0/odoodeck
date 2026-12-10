@@ -2,7 +2,7 @@
 
 import logging
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 
 # Silent unless `odoodeck serve` adds the core.log handler (diagnostics.setup_core_log).
 logging.getLogger("odoodeck").addHandler(logging.NullHandler())
