@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OdooDeck</title>
+    <script>
+      // Theme before the first paint, so a dark window never flashes white. Same key and rules as src/theme.ts.
+      (function () {
+        var choice = "system";
+        try {
+          choice = localStorage.getItem("odoodeck.theme") || "system";
+        } catch (e) {}
+        if (choice !== "light" && choice !== "dark")
+          choice = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", choice);
+      })();
+    </script>
+    <style>
+      /* Until the stylesheet loads. */
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        background: #18181b;
+      }
+    </style>
   </head>
 
   <body>

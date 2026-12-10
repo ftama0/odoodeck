@@ -60,7 +60,7 @@ onMounted(watchForUpdates);
   flex-direction: column;
   align-items: flex-start;
   padding: 16px;
-  border: 1px solid #f1c4c4;
+  border: 1px solid var(--err-border);
   border-radius: var(--radius-lg);
   background: var(--err-bg);
   color: var(--err-text);

@@ -189,7 +189,7 @@ p {
 .steps {
   padding: 10px 16px 14px 40px;
   border-bottom: 1px solid var(--divider);
-  background: var(--surface-muted, #fafafa);
+  background: var(--bg-subtle);
 }
 .steps p {
   margin: 0 0 8px;

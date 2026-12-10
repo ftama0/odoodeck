@@ -252,7 +252,7 @@ h3 {
   align-items: center;
   gap: 16px;
   padding: 18px;
-  border: 1.5px dashed #d4d4d8;
+  border: 1.5px dashed var(--control-off);
   border-radius: var(--radius-lg);
   background: var(--bg-subtle);
   transition:
@@ -378,7 +378,7 @@ h3 {
   align-items: center;
   gap: 12px;
   padding: 10px 12px 10px 14px;
-  border: 1px solid #f1c4c4;
+  border: 1px solid var(--err-border);
   border-radius: var(--radius-lg);
   background: var(--err-bg);
   color: var(--err-text);

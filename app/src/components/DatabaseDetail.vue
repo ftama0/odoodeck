@@ -433,6 +433,7 @@ h3 {
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
+  background: var(--bg);
   font: inherit;
   font-size: 12.5px;
   color: var(--text);
@@ -447,9 +448,9 @@ h3 {
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px solid #f1c4c4;
+  border: 1px solid var(--err-border);
   border-radius: var(--radius-lg);
-  background: #fffafa;
+  background: var(--err-subtle);
 }
 .confirm p {
   margin: 0;
@@ -470,12 +471,12 @@ h3 {
   color: var(--accent);
 }
 .banner--err {
-  border-color: #f1c4c4;
+  border-color: var(--err-border);
   background: var(--err-bg);
   color: var(--err-text);
 }
 .banner--warn {
-  border-color: #f5dcb5;
+  border-color: var(--warn-border);
   background: var(--warn-bg);
   color: var(--warn-text);
 }
@@ -541,7 +542,7 @@ h3 {
   flex: none;
   width: 8px;
   height: 8px;
-  border: 1.5px solid #a1a1aa;
+  border: 1.5px solid var(--idle);
   border-radius: 4px;
 }
 .marker.latest {
@@ -550,7 +551,7 @@ h3 {
 }
 .confirm-row {
   align-items: flex-start;
-  background: #fffafa;
+  background: var(--err-subtle);
   border-top: 1px solid var(--divider);
 }
 .muted {

@@ -1,5 +1,7 @@
-/* Design tokens from the OdooDeck mockup. Dark theme (v0.2) will be a second set of these values. */
+/* Design tokens from the OdooDeck mockup. Light is the default; :root[data-theme="dark"] below swaps the colours.
+   src/theme.ts (and the inline script in index.html, before anything paints) sets data-theme to "light" or "dark". */
 :root {
+  color-scheme: light;
   --font-sans: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   --text-base: 13px;
@@ -8,20 +10,27 @@
   --bg-chrome: #f7f7f9;
   --bg-subtle: #fafafb;
   --bg-hover: #f1f1f4;
+  --bg-raised: #ffffff;
   --border: #e7e7eb;
   --border-strong: #e4e4e9;
   --divider: #f0f0f3;
+  --divider-faint: #f4f4f6;
 
   --text: #18181b;
   --text-2: #3f3f46;
   --text-3: #52525b;
   --text-muted: #63636e;
+  --text-faint: #8a8a94;
 
   --accent: #5b3fe6;
   --accent-text: #4a2fd1;
   --accent-subtle: #f8f6ff;
   --accent-soft: #efecfe;
   --accent-border: #ddd6fe;
+  --accent-hover: #4a2fd1;
+  --accent-selected: #f3f0ff;
+  --accent-track: #e6e0ff;
+  --on-accent: #ffffff;
 
   --ok: #16a34a;
   --ok-text: #15803d;
@@ -29,9 +38,20 @@
   --warn: #f59e0b;
   --warn-text: #b45309;
   --warn-bg: #fef3e2;
+  --warn-border: #f5dcb5;
+  --warn-subtle: #fffbf3;
+  --warn-border-subtle: #f6d9a8;
   --err: #dc2626;
   --err-text: #b91c1c;
   --err-bg: #fdf0f0;
+  --err-border: #f1c4c4;
+  --err-subtle: #fffafa;
+
+  --chip-bg: #f4f4f5;
+  --control-off: #d4d4d8;
+  --knob: #ffffff;
+  --idle: #a1a1aa;
+  --backdrop: rgba(24, 24, 27, 0.32);
 
   --radius-sm: 6px;
   --radius: 8px;
@@ -39,6 +59,60 @@
   --control-h: 32px;
   --shadow-raised: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(24, 24, 27, 0.05);
   --shadow-dialog: 0 24px 64px rgba(24, 24, 27, 0.22);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #18181b;
+  --bg-chrome: #111113;
+  --bg-subtle: #1d1d21;
+  --bg-hover: #27272c;
+  --bg-raised: #303036;
+  --border: #2f2f35;
+  --border-strong: #3b3b42;
+  --divider: #26262b;
+  --divider-faint: #232327;
+
+  --text: #ececef;
+  --text-2: #cfcfd6;
+  --text-3: #b0b0ba;
+  --text-muted: #92929d;
+  --text-faint: #7a7a85;
+
+  --accent: #6d55ec;
+  --accent-text: #b3a6ff;
+  --accent-subtle: #1e1a31;
+  --accent-soft: #2a2350;
+  --accent-border: #3f3577;
+  --accent-hover: #5c44e0;
+  --accent-selected: #251f44;
+  --accent-track: #2f2858;
+  --on-accent: #ffffff;
+
+  --ok: #22a855;
+  --ok-text: #4ade80;
+  --ok-bg: #11291a;
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --warn-bg: #2e2310;
+  --warn-border: #5c4415;
+  --warn-subtle: #211b0f;
+  --warn-border-subtle: #4d3a14;
+  --err: #ef4444;
+  --err-text: #f87171;
+  --err-bg: #2d1517;
+  --err-border: #5e2a2e;
+  --err-subtle: #221416;
+
+  --chip-bg: #2a2a30;
+  --control-off: #46464e;
+  --knob: #f4f4f5;
+  --idle: #74747e;
+  --backdrop: rgba(0, 0, 0, 0.55);
+
+  --shadow-raised: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 *,

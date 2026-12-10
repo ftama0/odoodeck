@@ -262,7 +262,7 @@ h2 {
   background: var(--bg-hover);
 }
 .row.active {
-  background: #f3f0ff;
+  background: var(--accent-selected);
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 .grow {

@@ -31,7 +31,7 @@ defineProps<{ label: string; hint?: string }>();
   width: 32px;
   height: 18px;
   border-radius: 9px;
-  background: #d4d4d8;
+  background: var(--control-off);
   transition: background 0.15s;
 }
 .track.on {
@@ -44,7 +44,7 @@ defineProps<{ label: string; hint?: string }>();
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   transition: left 0.15s;
 }
 .track.on .knob {

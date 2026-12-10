@@ -402,14 +402,14 @@ function restart() {
 }
 .bullet--done {
   background: var(--ok);
-  color: #fff;
+  color: var(--on-accent);
 }
 .bullet--current {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .bullet--todo {
-  box-shadow: inset 0 0 0 1.5px #d4d4d8;
+  box-shadow: inset 0 0 0 1.5px var(--control-off);
   color: var(--text-muted);
 }
 .label--done {
@@ -478,6 +478,7 @@ h2 {
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
+  background: var(--bg);
   font-size: 12.5px;
   color: var(--text);
   user-select: text;
@@ -544,7 +545,7 @@ h2 {
   border-bottom: 0;
 }
 .row--warn {
-  background: #fffbf3;
+  background: var(--warn-subtle);
 }
 .row label {
   display: flex;
@@ -590,7 +591,7 @@ input[type="checkbox"] {
   height: 20px;
   padding: 0 7px;
   border-radius: 10px;
-  background: #f4f4f5;
+  background: var(--chip-bg);
   color: var(--text-2);
   font-size: 11px;
   font-weight: 600;
@@ -619,11 +620,11 @@ input[type="checkbox"] {
   border-radius: var(--radius-lg);
 }
 .env-card--warning {
-  border-color: #f6d9a8;
-  background: #fffbf3;
+  border-color: var(--warn-border-subtle);
+  background: var(--warn-subtle);
 }
 .env-card--error {
-  border-color: #f1c4c4;
+  border-color: var(--err-border);
   background: var(--err-bg);
 }
 .env-name {
@@ -674,7 +675,7 @@ input[type="checkbox"] {
   padding: 0 14px;
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 500;
   text-decoration: none;
 }

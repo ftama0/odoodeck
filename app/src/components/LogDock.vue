@@ -125,7 +125,7 @@ watch(
   cursor: pointer;
 }
 .levels button.on {
-  background: var(--bg);
+  background: var(--bg-raised);
   color: var(--text);
   box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
 }

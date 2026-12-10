@@ -263,7 +263,7 @@ h2 {
   height: 6px;
   margin-top: 8px;
   border-radius: 3px;
-  background: #e6e0ff;
+  background: var(--accent-track);
   overflow: hidden;
 }
 .fill {
@@ -354,8 +354,8 @@ h2 {
   height: 20px;
   padding: 0 7px;
   border-radius: 10px;
-  background: #f4f4f5;
-  color: #3f3f46;
+  background: var(--chip-bg);
+  color: var(--text-2);
   font-size: 11px;
   font-weight: 600;
 }

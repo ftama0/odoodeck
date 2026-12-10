@@ -293,7 +293,7 @@ function onCancel(event: Event) {
   overflow: auto;
 }
 .dialog::backdrop {
-  background: rgba(24, 24, 27, 0.32);
+  background: var(--backdrop);
 }
 .head {
   display: flex;

@@ -12,6 +12,7 @@ import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import { api, requireApi } from "../core";
 import { asProblem, type Problem } from "../jobs";
 import { problemMessage } from "../queries";
+import { setTheme, theme, THEME_CHOICES } from "../theme";
 
 type SettingsOut = components["schemas"]["SettingsOut"];
 type Draft = {
@@ -281,6 +282,16 @@ async function browsePgBin() {
         </div>
       </form>
 
+      <fieldset class="appearance">
+        <legend>Appearance</legend>
+        <div class="seg" role="radiogroup" aria-label="Theme">
+          <label v-for="c in THEME_CHOICES" :key="c.id" :class="{ on: theme === c.id }">
+            <input type="radio" name="theme" :value="c.id" :checked="theme === c.id" @change="setTheme(c.id)" />{{ c.label }}
+          </label>
+        </div>
+        <p class="sub">System follows the Windows light or dark setting. Applies right away, on this computer only.</p>
+      </fieldset>
+
       <fieldset class="trouble">
         <legend>Troubleshooting</legend>
         <p class="sub">
@@ -439,8 +450,41 @@ legend {
   display: flex;
   gap: 8px;
 }
+.appearance,
 .trouble {
   max-width: 760px;
   margin-top: 20px;
+}
+.appearance + .trouble {
+  margin-top: 0;
+}
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.seg label {
+  padding: 5px 14px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.seg label + label {
+  border-left: 1px solid var(--border-strong);
+}
+.seg label.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.seg label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 </style>

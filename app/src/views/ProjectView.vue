@@ -511,7 +511,7 @@ h1 {
   width: 6px;
   height: 6px;
   border-radius: 3px;
-  background: #a1a1aa;
+  background: var(--idle);
 }
 .pill--ok {
   background: var(--ok-bg);
@@ -580,7 +580,7 @@ h1 {
   color: var(--accent);
 }
 .banner--err {
-  border-color: #f1c4c4;
+  border-color: var(--err-border);
   background: var(--err-bg);
   color: var(--err-text);
 }
@@ -661,7 +661,7 @@ h2 {
   gap: 10px;
   margin: 0;
   padding: 9px 14px;
-  border-bottom: 1px solid #f4f4f6;
+  border-bottom: 1px solid var(--divider-faint);
 }
 .panel-row:last-child {
   border-bottom: 0;
@@ -674,7 +674,7 @@ h2 {
 .chip {
   padding: 1px 7px;
   border-radius: 5px;
-  background: #f4f4f5;
+  background: var(--chip-bg);
   color: var(--text-3);
   font-size: 11.5px;
 }

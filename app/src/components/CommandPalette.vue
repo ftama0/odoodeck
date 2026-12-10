@@ -14,12 +14,15 @@ import {
   FolderPlus,
   GitBranch,
   type LucideIcon,
+  Monitor,
+  Moon,
   PanelBottom,
   Play,
   RotateCw,
   Search,
   Settings2,
   Square,
+  Sun,
 } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -28,6 +31,7 @@ import type { ProjectOut } from "../live";
 import { groupLabel, useProjectGroups } from "../projectOrder";
 import { type IntentKind, useCommands } from "../stores/commands";
 import { useLogs } from "../stores/logs";
+import { setTheme, theme, THEME_CHOICES, type ThemeChoice } from "../theme";
 import StatusDot from "./ui/StatusDot.vue";
 
 type Section = "Suggested" | "Projects" | "Commands";
@@ -178,6 +182,19 @@ const GLOBAL: Item[] = [
   { id: "settings", section: "Commands", label: "Settings", icon: Settings2, run: () => go("/settings") },
 ];
 
+const THEME_ICONS: Record<ThemeChoice, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
+
+function themeCommands(): Item[] {
+  return THEME_CHOICES.map((c) => ({
+    id: `theme-${c.id}`,
+    section: "Commands",
+    label: `Theme: ${c.label}`,
+    detail: theme.value === c.id ? "current" : undefined,
+    icon: THEME_ICONS[c.id],
+    run: () => setTheme(c.id),
+  }));
+}
+
 const all = computed<Item[]>(() => {
   void commands.paletteOpen; // rebuilt each time the palette opens, so cached plans and details are fresh
   const cur = current.value;
@@ -192,7 +209,7 @@ const all = computed<Item[]>(() => {
   }));
   const forCurrent = cur ? projectCommands(cur, true) : [];
   const others = ordered.value.filter((p) => p.id !== cur?.id).flatMap((p) => projectCommands(p, false));
-  return [...forCurrent, ...projects, ...GLOBAL, ...others];
+  return [...forCurrent, ...projects, ...GLOBAL, ...themeCommands(), ...others];
 });
 
 const suggested = computed<Item[]>(() => {
@@ -384,7 +401,7 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKey));
   overflow: hidden;
 }
 .palette::backdrop {
-  background: rgba(24, 24, 27, 0.32);
+  background: var(--backdrop);
 }
 .search {
   display: flex;

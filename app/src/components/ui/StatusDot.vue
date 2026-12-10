@@ -28,7 +28,7 @@ defineProps<{ status: "ok" | "warning" | "error" | "idle" | "busy" }>();
   animation: pulse 1.2s ease-in-out infinite;
 }
 .dot--idle {
-  border: 1.5px solid #a1a1aa;
+  border: 1.5px solid var(--idle);
 }
 @keyframes pulse {
   50% {

@@ -37,10 +37,10 @@ withDefaults(
 }
 .btn--primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .btn--primary:hover:not(:disabled) {
-  background: var(--accent-text);
+  background: var(--accent-hover);
 }
 .btn--secondary {
   background: var(--bg);
@@ -57,7 +57,7 @@ withDefaults(
 }
 .btn--danger {
   background: var(--bg);
-  border-color: #f1c4c4;
+  border-color: var(--err-border);
   color: var(--err-text);
 }
 .btn:disabled {

@@ -158,7 +158,7 @@ function openInEditor(entry: LogEntry) {
 .time {
   width: 60px;
   flex: none;
-  color: #8a8a94;
+  color: var(--text-faint);
 }
 .level {
   width: 44px;

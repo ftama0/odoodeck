@@ -26,10 +26,10 @@ defineProps<{ title: string; subtitle?: string; tone?: "default" | "warning" | "
   border-bottom: 0;
 }
 .row--warning {
-  background: #fffbf3;
+  background: var(--warn-subtle);
 }
 .row--error {
-  background: #fffafa;
+  background: var(--err-subtle);
 }
 .text {
   flex: 1;

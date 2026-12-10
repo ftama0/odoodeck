@@ -345,7 +345,7 @@ h2 {
   cursor: pointer;
 }
 .seg button.on {
-  background: var(--bg);
+  background: var(--bg-raised);
   color: var(--text);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
