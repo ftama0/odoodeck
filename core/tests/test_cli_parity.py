@@ -20,6 +20,7 @@ PARITY: dict[str, tuple[str, ...]] = {
     "GET /settings": ("settings", "show", "--json"),
     "PATCH /settings": ("settings", "set", "--http-pool"),
     "POST /settings/test-pg": ("settings", "test-pg"),
+    "POST /diagnostics": ("diagnostics", "--out"),
     "GET /settings/credentials": ("credentials",),
     "PUT /settings/credentials": ("credentials",),
     "POST /workspace/scan": ("scan",),

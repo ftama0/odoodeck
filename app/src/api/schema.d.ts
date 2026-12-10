@@ -85,6 +85,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Diagnostics
+         * @description Zip versions, health results, settings and the last log lines, with secrets redacted.
+         */
+        post: operations["save_diagnostics_api_v1_diagnostics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/credentials": {
         parameters: {
             query?: never;
@@ -1083,6 +1103,20 @@ export interface components {
              * @default 0
              */
             snapshots: number;
+        };
+        /** DiagnosticsIn */
+        DiagnosticsIn: {
+            /** Path */
+            path?: string | null;
+        };
+        /** DiagnosticsOut */
+        DiagnosticsOut: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Files */
+            files: string[];
         };
         /** DownloadIn */
         DownloadIn: {
@@ -2238,6 +2272,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PgTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_diagnostics_api_v1_diagnostics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsOut"];
                 };
             };
             /** @description Validation Error */

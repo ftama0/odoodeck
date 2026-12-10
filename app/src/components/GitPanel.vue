@@ -11,6 +11,7 @@ import { formatWhen } from "../format";
 import { asProblem, type Problem } from "../jobs";
 import { useProjectGit } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 
 type RepoStatus = components["schemas"]["RepoStatus"];
 type ProjectGit = components["schemas"]["ProjectGitOut"];
@@ -157,6 +158,7 @@ onUnmounted(() => window.clearInterval(timer));
         <div v-if="problem && problem.repo === r.name" class="problem" role="alert">
           <strong>{{ problem.title }}</strong>
           <pre v-if="problem.detail" class="mono">{{ problem.detail }}</pre>
+          <DiagnosticsButton />
         </div>
       </template>
     </div>

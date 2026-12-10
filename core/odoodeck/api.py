@@ -1,6 +1,7 @@
 """Local HTTP API (spec: Local API). Bound to 127.0.0.1, every call needs the session token."""
 
 import asyncio
+import logging
 import secrets
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
@@ -20,6 +21,7 @@ from odoodeck import (
     __version__,
     credentials,
     db,
+    diagnostics,
     envs,
     git,
     gitignore,
@@ -47,6 +49,8 @@ from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan, ProjectToml
 
 TAURI_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")
+
+log = logging.getLogger("odoodeck.api")
 
 
 class FixOut(BaseModel):
@@ -252,6 +256,8 @@ class ProblemError(Exception):
 
 
 def problem_response(err: ProblemError) -> JSONResponse:
+    if err.status != 422:  # 422s answer what the user is typing; they would flood the log
+        log.warning("%s %s: %s%s", err.status, err.code, err.title, f" ({err.detail})" if err.detail else "")
     body: dict[str, Any] = {
         "type": f"urn:odoodeck:error:{err.code.lower().replace('_', '-')}",
         "title": err.title,
@@ -384,6 +390,14 @@ def create_app(
                 return preferences.test_pg(conn, body)
             except db.DbError as exc:
                 raise db_problem(exc) from exc
+
+    @v1.post("/diagnostics")
+    def save_diagnostics(body: diagnostics.DiagnosticsIn) -> diagnostics.DiagnosticsOut:
+        """Zip versions, health results, settings and the last log lines, with secrets redacted."""
+        try:
+            return diagnostics.build(body.path, run.info)
+        except diagnostics.DiagnosticsError as exc:
+            raise ProblemError(exc.status, exc.code, exc.title, detail=exc.detail) from exc
 
     @v1.get("/settings/credentials")
     def get_credentials() -> CredentialsOut:

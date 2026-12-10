@@ -8,6 +8,7 @@ import { formatSize, formatWhen } from "../format";
 import { asProblem, useJobRunner } from "../jobs";
 import { useDatabases, useSnapshots } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 import DToggle from "./ui/DToggle.vue";
 
 // snapshotRequest: bumped by Ctrl Shift S or the palette to take an unlabelled snapshot now.
@@ -208,6 +209,7 @@ watch(
         <span v-if="problem.detail" class="sub">{{ problem.detail }}</span>
       </span>
       <DButton v-if="problem.fix?.action === 'force'" size="sm" @click="takeSnapshot(true)">{{ problem.fix.label }}</DButton>
+      <DiagnosticsButton />
     </div>
     <div v-else-if="notice" class="banner" role="status">
       <span class="grow">

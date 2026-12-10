@@ -7,6 +7,7 @@ import { useRoute, useRouter } from "vue-router";
 import DatabaseDetail from "../components/DatabaseDetail.vue";
 import RestoreZone from "../components/RestoreZone.vue";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import DToggle from "../components/ui/DToggle.vue";
 import { requireApi } from "../core";
 import { formatSize } from "../format";
@@ -111,6 +112,7 @@ async function create() {
         <RouterLink v-if="listError.health" to="/health">Open Health</RouterLink>
         <RouterLink v-if="listError.settings" to="/settings">Open Settings</RouterLink>
         <DButton size="sm" @click="databases.refetch()">Try again</DButton>
+        <DiagnosticsButton />
       </div>
       <p v-else-if="databases.isLoading.value" class="empty">Loading…</p>
       <p v-else-if="databases.data.value && !databases.data.value.length" class="empty">No databases yet.</p>
@@ -153,6 +155,7 @@ async function create() {
         <div v-if="problem && !busy" class="error" role="alert">
           <strong>{{ problem.title }}</strong>
           <pre v-if="problem.detail" class="mono">{{ problem.detail }}</pre>
+          <DiagnosticsButton />
         </div>
       </form>
 

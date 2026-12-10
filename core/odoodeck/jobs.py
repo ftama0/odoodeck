@@ -1,5 +1,6 @@
 """Long-running operations: run in worker threads, report progress through the event bus."""
 
+import logging
 import sqlite3
 import threading
 import traceback
@@ -12,6 +13,8 @@ from enum import StrEnum
 from typing import Any
 
 from odoodeck.events import EventBus
+
+log = logging.getLogger("odoodeck.jobs")
 
 
 class JobState(StrEnum):
@@ -129,10 +132,12 @@ class JobManager:
             self._finish(job, JobState.CANCELLED, "job.failed")
         except JobError as exc:
             job.error, job.error_code, job.error_data = str(exc), exc.code, exc.data
+            log.warning("job %s %s failed: %s [%s]", job.kind, job.id, job.error, job.error_code or "-")
             self._finish(job, JobState.FAILED, "job.failed")
         except Exception as exc:  # noqa: BLE001 - a job failure must never crash the core
             job.error = f"{type(exc).__name__}: {exc}"
             job.message = traceback.format_exc(limit=5)
+            log.error("job %s %s crashed", job.kind, job.id, exc_info=True)
             self._finish(job, JobState.FAILED, "job.failed")
         else:
             job.result = result

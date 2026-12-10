@@ -8,6 +8,7 @@ import { requireApi } from "../core";
 import { useJobRunner } from "../jobs";
 import { useUpgradePlan } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 import DToggle from "./ui/DToggle.vue";
 
 type Action = components["schemas"]["ModulePlan"]["action"];
@@ -208,6 +209,7 @@ function onCancel(event: Event) {
             <span v-else-if="failedSnapshot !== null" class="sub">Odoo is stopped. Roll back to the snapshot, or fix the module and run again.</span>
             <span v-else-if="failure.data" class="sub">Odoo is stopped. Fix the module and run the upgrade again.</span>
           </div>
+          <DiagnosticsButton />
         </div>
         <pre v-if="failedTail" class="log">{{ failedTail }}</pre>
       </div>

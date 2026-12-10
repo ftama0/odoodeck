@@ -11,6 +11,7 @@ import { api, requireApi } from "../core";
 import { asProblem, type Problem } from "../jobs";
 import { problemMessage } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 
 type ConfigOut = components["schemas"]["ConfigOut"];
 type Option = { key: string; value: string };
@@ -223,6 +224,7 @@ const extraDev = computed(() => (draft.value?.dev ?? []).filter((f) => !DEV_FLAG
       <div v-if="saveProblem" class="banner banner--err" role="alert">
         <AlertTriangle :size="16" />
         <div class="grow"><strong>{{ saveProblem.title }}</strong><span v-if="saveProblem.detail" class="sub">{{ saveProblem.detail }}</span></div>
+        <DiagnosticsButton />
       </div>
 
       <div class="layout">

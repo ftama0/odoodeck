@@ -19,6 +19,7 @@ from odoodeck import (
     client,
     credentials,
     db,
+    diagnostics,
     envs,
     git,
     health,
@@ -232,6 +233,25 @@ def settings_test_pg() -> None:
             console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
             raise typer.Exit(1) from exc
     console.print(f"[green]Connected[/] as {out.user} to {out.host}:{out.port}, PostgreSQL {out.server_version}")
+
+
+@app.command("diagnostics")
+def diagnostics_cmd(
+    out: Annotated[str | None, typer.Option("--out", "-o", help="Zip to write (default: in this folder)")] = None,
+) -> None:
+    """Zip versions, health results, settings and the last 500 log lines, passwords and tokens redacted."""
+    path = str(Path(out or diagnostics.default_name()).expanduser().absolute())
+    try:
+        saved = client.Core().call("POST", "/diagnostics", {"path": path})
+    except client.CoreNotRunning:
+        try:
+            saved = diagnostics.build(path).model_dump()
+        except diagnostics.DiagnosticsError as exc:
+            console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+            raise typer.Exit(1) from exc
+    except client.ApiError as exc:
+        raise _fail(exc) from exc
+    console.print(f"Saved {saved['path']} ({_size(saved['size_bytes'])}). Look through it before you share it.")
 
 
 @app.command("conf")

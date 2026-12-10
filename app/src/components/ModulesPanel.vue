@@ -9,6 +9,7 @@ import { requireApi } from "../core";
 import { useJobRunner } from "../jobs";
 import { useProjectModules } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 import DToggle from "./ui/DToggle.vue";
 
 type Module = components["schemas"]["ModuleOut"];
@@ -207,6 +208,7 @@ function dismiss() {
         </div>
         <DButton v-if="failedLog" size="sm" variant="ghost" @click="revealItemInDir(failedLog)">Show log</DButton>
         <DButton v-if="failedSnapshot !== null && !rolledBack" size="sm" variant="primary" @click="rollback">Roll back to snapshot</DButton>
+        <DiagnosticsButton />
         <DButton size="sm" variant="ghost" @click="dismiss">Dismiss</DButton>
       </div>
       <pre v-if="failedTail && failure.data?.tail" class="log">{{ failedTail }}</pre>

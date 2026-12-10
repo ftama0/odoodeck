@@ -157,6 +157,45 @@
         }
       }
     },
+    "/api/v1/diagnostics": {
+      "post": {
+        "summary": "Save Diagnostics",
+        "description": "Zip versions, health results, settings and the last log lines, with secrets redacted.",
+        "operationId": "save_diagnostics_api_v1_diagnostics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosticsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/credentials": {
       "get": {
         "summary": "Get Credentials",
@@ -2591,6 +2630,49 @@
           "filestore"
         ],
         "title": "DatabaseOut"
+      },
+      "DiagnosticsIn": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "title": "DiagnosticsIn"
+      },
+      "DiagnosticsOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "size_bytes",
+          "files"
+        ],
+        "title": "DiagnosticsOut"
       },
       "DownloadIn": {
         "properties": {

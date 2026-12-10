@@ -4,6 +4,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { Download, FolderOpen, Info, Lock, RotateCw } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import { requireApi } from "../core";
 import { formatWhen } from "../format";
 import { useJobRunner } from "../jobs";
@@ -133,6 +134,7 @@ function showAvailable() {
       <strong>{{ problem.title }}</strong>
       <pre v-if="problem.detail" class="mono">{{ problem.detail }}</pre>
       <DButton v-if="problem.code === 'GIT_AUTH_REQUIRED'" size="sm" @click="connect"><Lock :size="13" />Connect Enterprise</DButton>
+      <DiagnosticsButton />
     </div>
 
     <section aria-label="Installed" class="block">
@@ -169,6 +171,7 @@ function showAvailable() {
       <div v-if="remote.isError.value" class="error" role="alert">
         <span>{{ remote.error.value?.message }}</span>
         <DButton size="sm" @click="remote.refetch()">Try again</DButton>
+        <DiagnosticsButton />
       </div>
       <p v-else-if="remote.isLoading.value" class="empty">Asking GitHub…</p>
       <template v-else>

@@ -9,6 +9,7 @@ import { requireApi } from "../core";
 import { useJobRunner } from "../jobs";
 import { useProjects } from "../queries";
 import DButton from "./ui/DButton.vue";
+import DiagnosticsButton from "./DiagnosticsButton.vue";
 import DToggle from "./ui/DToggle.vue";
 
 const props = defineProps<{ projectId?: number | null }>();
@@ -168,6 +169,7 @@ onUnmounted(() => {
         <strong>{{ problem.title }}</strong>
         <span v-if="problem.detail" class="sub">{{ problem.detail }}</span>
       </span>
+      <DiagnosticsButton />
     </div>
   </section>
 </template>

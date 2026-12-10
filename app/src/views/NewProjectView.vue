@@ -10,6 +10,7 @@ import { useRouter } from "vue-router";
 import type { components } from "../api/schema";
 import StatusDot from "../components/ui/StatusDot.vue";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import { requireApi } from "../core";
 import { asProblem, type Problem, useJobRunner } from "../jobs";
 import { useDatabases, useVersions } from "../queries";
@@ -262,6 +263,7 @@ const folder = computed(() => checked.value?.toml_path.replace(/[\\/]project\.to
         <div v-if="problem" class="banner banner--err" role="alert">
           <AlertTriangle :size="16" />
           <div class="grow"><strong>{{ problem.title }}</strong><span v-if="problem.detail" class="sub">{{ problem.detail }}</span></div>
+          <DiagnosticsButton />
         </div>
         <div v-if="dbJob.busy.value" class="banner banner--busy" role="status">
           <StatusDot status="busy" /><span class="grow">Creating {{ dbName }}… {{ dbJob.progress.value }}</span>
@@ -272,6 +274,7 @@ const folder = computed(() => checked.value?.toml_path.replace(/[\\/]project\.to
             <strong>{{ created.name }} was created, but its database was not: {{ dbJob.problem.value.title }}</strong>
             <span v-if="dbJob.problem.value.detail" class="sub">{{ dbJob.problem.value.detail }}</span>
           </div>
+          <DiagnosticsButton />
           <DButton size="sm" @click="router.push(`/projects/${created.id}`)">Open the project</DButton>
         </div>
         <div v-else-if="created" class="banner banner--ok" role="status">

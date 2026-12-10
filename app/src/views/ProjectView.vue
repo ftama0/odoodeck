@@ -12,6 +12,7 @@ import LogDock from "../components/LogDock.vue";
 import ModulesPanel from "../components/ModulesPanel.vue";
 import SmartUpgrade from "../components/SmartUpgrade.vue";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import DTabs from "../components/ui/DTabs.vue";
 import StatusDot from "../components/ui/StatusDot.vue";
 import { requireApi } from "../core";
@@ -332,6 +333,7 @@ watch(id, () => {
       <div v-if="project.error" class="banner banner--err" role="alert">
         <AlertTriangle :size="16" />
         <div class="grow"><strong>{{ project.error }}.</strong> <span>{{ project.toml_path }}</span></div>
+        <DiagnosticsButton />
       </div>
 
       <div v-if="gitignore" class="banner banner--accent" role="alertdialog" aria-labelledby="gi-title">
@@ -357,6 +359,7 @@ watch(id, () => {
         <DButton v-else-if="hint?.action === 'health'" size="sm" @click="runHint('health')">Open Health</DButton>
         <DButton v-else-if="hint?.action === 'logs' && tab !== 'logs'" size="sm" @click="runHint('logs')">Show log</DButton>
         <DButton v-else-if="hint?.action === 'settings'" size="sm" @click="runHint('settings')">Open Settings</DButton>
+        <DiagnosticsButton />
       </div>
 
       <div v-if="project.env === 'outdated' && !busy" class="banner banner--accent">

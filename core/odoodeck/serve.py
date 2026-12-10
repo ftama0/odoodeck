@@ -10,7 +10,7 @@ from typing import IO, Any
 
 import uvicorn
 
-from odoodeck import paths, state, winjob
+from odoodeck import __version__, diagnostics, paths, state, winjob
 from odoodeck.api import create_app
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobManager
@@ -72,7 +72,10 @@ def serve(port: int, token: str, watch_stdin: bool, extra_origins: list[str]) ->
     print(f"READY port={real_port} pid={os.getpid()}", flush=True)
     try:
         # ws="websockets-sansio": fail at start, not silently, if the events socket cannot be served.
-        uvicorn.Server(uvicorn.Config(app, log_level="warning", ws="websockets-sansio")).run(sockets=[sock])
+        config = uvicorn.Config(app, log_level="warning", ws="websockets-sansio")
+        diagnostics.setup_core_log()  # after uvicorn set up its own loggers
+        diagnostics.log.info("core %s started on port %s, pid %s", __version__, real_port, os.getpid())
+        uvicorn.Server(config).run(sockets=[sock])
     finally:
         del job_handle
         lock.close()

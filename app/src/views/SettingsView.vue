@@ -8,6 +8,7 @@ import { computed, ref, watch } from "vue";
 import type { components } from "../api/schema";
 import StatusDot from "../components/ui/StatusDot.vue";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import { api, requireApi } from "../core";
 import { asProblem, type Problem } from "../jobs";
 import { problemMessage } from "../queries";
@@ -268,6 +269,7 @@ async function browsePgBin() {
         <div v-if="problem" class="banner banner--err" role="alert">
           <AlertTriangle :size="16" />
           <div class="grow"><strong>{{ problem.title }}</strong><span v-if="problem.detail" class="sub">{{ problem.detail }}</span></div>
+          <DiagnosticsButton />
         </div>
         <div v-else-if="saved" class="banner banner--ok" role="status">
           <CheckCircle2 :size="16" /><span class="grow">Saved.</span>
@@ -278,6 +280,16 @@ async function browsePgBin() {
           <DButton :disabled="!dirty || saving" @click="discard">Discard</DButton>
         </div>
       </form>
+
+      <fieldset class="trouble">
+        <legend>Troubleshooting</legend>
+        <p class="sub">
+          Save a zip to attach to a bug report: OdooDeck and Windows versions, health checks, these settings, Odoo
+          versions, projects, recent jobs and the last 500 lines of each log. Passwords and tokens are replaced with
+          ***. Paths and project names stay in, so look through it before you share it.
+        </p>
+        <div><DiagnosticsButton variant="secondary" /></div>
+      </fieldset>
     </div>
   </div>
 </template>
@@ -426,5 +438,9 @@ legend {
 .foot {
   display: flex;
   gap: 8px;
+}
+.trouble {
+  max-width: 760px;
+  margin-top: 20px;
 }
 </style>

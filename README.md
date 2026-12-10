@@ -84,9 +84,16 @@ odoodeck versions download 18.0 --enterprise   # also: list, remote, check, upda
 odoodeck git status my_project                 # also: fetch, pull, switch
 odoodeck settings set --http-pool 8069-8199    # also: settings show, settings test-pg
 odoodeck health --fix
+odoodeck diagnostics                           # zip for a bug report, passwords and tokens redacted
 ```
 
 Run `odoodeck --help` or `odoodeck <command> --help` for the rest.
+
+### Reporting a problem
+
+**Copy diagnostics** (in Settings and on every error) saves a zip with the OdooDeck and Windows versions, health
+checks, settings, Odoo versions, projects, recent jobs and the last 500 lines of each log. Passwords and tokens
+are replaced with `***`. Paths and project names stay in, so look through the zip before you attach it to an issue.
 
 ## Layout
 

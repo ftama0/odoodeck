@@ -6,6 +6,7 @@ import { Check, FolderOpen, TriangleAlert } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import type { components } from "../api/schema";
 import DButton from "../components/ui/DButton.vue";
+import DiagnosticsButton from "../components/DiagnosticsButton.vue";
 import StatusDot from "../components/ui/StatusDot.vue";
 import { requireApi } from "../core";
 import { waitForJob } from "../events";
@@ -233,7 +234,7 @@ function restart() {
             <DButton variant="primary" :disabled="!folder.trim() || step === 'scanning'" @click="scan">Scan</DButton>
           </form>
           <p v-if="step === 'scanning'" class="sub busy"><StatusDot status="busy" />{{ progress }}</p>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <div v-if="error" class="error" role="alert"><span>{{ error }}</span><DiagnosticsButton /></div>
         </template>
 
         <!-- 2 · Review -->
@@ -315,7 +316,7 @@ function restart() {
             </div>
             <p v-else class="sub">Checking your machine…</p>
           </section>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <div v-if="error" class="error" role="alert"><span>{{ error }}</span><DiagnosticsButton /></div>
         </template>
 
         <!-- 4 · Done -->
@@ -486,6 +487,11 @@ h2 {
   outline-offset: -1px;
 }
 .error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius);
