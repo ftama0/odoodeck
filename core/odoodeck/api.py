@@ -25,6 +25,7 @@ from odoodeck import (
     gitignore,
     health,
     paths,
+    preferences,
     project_config,
     projects,
     settings,
@@ -357,6 +358,32 @@ def create_app(
             package = fix.package or ""
             job = jobs.submit("health.fix", lambda ctx: _install(package, ctx))
         return JobOut.model_validate(job.to_dict())
+
+    @v1.get("/settings")
+    def get_settings() -> preferences.SettingsOut:
+        """PostgreSQL login, pg_bin, port pools and Odoo remotes. Passwords only say whether one is saved."""
+        with closing(state.connect()) as conn:
+            return preferences.read(conn)
+
+    @v1.patch("/settings")
+    def patch_settings(body: preferences.SettingsIn) -> preferences.SettingsOut:
+        """Change settings; fields left out stay, an empty string resets one. Nothing is written if one is bad."""
+        with closing(state.connect()) as conn:
+            try:
+                return preferences.save(conn, body)
+            except preferences.SettingsError as exc:
+                raise ProblemError(422, exc.code, exc.title, exc.detail) from exc
+            except credentials.CredentialsError as exc:
+                raise ProblemError(500, "CREDENTIALS_FAILED", "The secret could not be saved", str(exc)) from exc
+
+    @v1.post("/settings/test-pg")
+    def test_pg(body: preferences.PgTestIn) -> preferences.PgTestOut:
+        """Log in to PostgreSQL with these values (or the saved ones) without saving anything."""
+        with closing(state.connect()) as conn:
+            try:
+                return preferences.test_pg(conn, body)
+            except db.DbError as exc:
+                raise db_problem(exc) from exc
 
     @v1.get("/settings/credentials")
     def get_credentials() -> CredentialsOut:

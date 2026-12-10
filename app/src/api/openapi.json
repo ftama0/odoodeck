@@ -62,6 +62,101 @@
         }
       }
     },
+    "/api/v1/settings": {
+      "get": {
+        "summary": "Get Settings",
+        "description": "PostgreSQL login, pg_bin, port pools and Odoo remotes. Passwords only say whether one is saved.",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Patch Settings",
+        "description": "Change settings; fields left out stay, an empty string resets one. Nothing is written if one is bad.",
+        "operationId": "patch_settings_api_v1_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/test-pg": {
+      "post": {
+        "summary": "Test Pg",
+        "description": "Log in to PostgreSQL with these values (or the saved ones) without saving anything.",
+        "operationId": "test_pg_api_v1_settings_test_pg_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PgTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PgTestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/credentials": {
       "get": {
         "summary": "Get Credentials",
@@ -3395,6 +3490,85 @@
         ],
         "title": "NewProjectOut"
       },
+      "PgTestIn": {
+        "properties": {
+          "pg_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Host"
+          },
+          "pg_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Port"
+          },
+          "pg_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg User"
+          },
+          "pg_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Password"
+          }
+        },
+        "type": "object",
+        "title": "PgTestIn",
+        "description": "Try a login before saving it; fields left out use the saved ones."
+      },
+      "PgTestOut": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "server_version": {
+            "type": "string",
+            "title": "Server Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "user",
+          "server_version"
+        ],
+        "title": "PgTestOut"
+      },
       "PlanFix": {
         "properties": {
           "action": {
@@ -4196,6 +4370,233 @@
           "path"
         ],
         "title": "ScanIn"
+      },
+      "SettingsDefaults": {
+        "properties": {
+          "pg_host": {
+            "type": "string",
+            "title": "Pg Host",
+            "default": "localhost"
+          },
+          "pg_port": {
+            "type": "integer",
+            "title": "Pg Port",
+            "default": 5432
+          },
+          "pg_user": {
+            "type": "string",
+            "title": "Pg User"
+          },
+          "http_pool": {
+            "type": "string",
+            "title": "Http Pool",
+            "default": "8069-8199"
+          },
+          "gevent_pool": {
+            "type": "string",
+            "title": "Gevent Pool",
+            "default": "8269-8399"
+          },
+          "odoo_remote": {
+            "type": "string",
+            "title": "Odoo Remote",
+            "default": "https://github.com/odoo/odoo.git"
+          },
+          "enterprise_remote": {
+            "type": "string",
+            "title": "Enterprise Remote",
+            "default": "https://github.com/odoo/enterprise.git"
+          }
+        },
+        "type": "object",
+        "title": "SettingsDefaults"
+      },
+      "SettingsIn": {
+        "properties": {
+          "pg_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Host"
+          },
+          "pg_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Port"
+          },
+          "pg_user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg User"
+          },
+          "pg_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Password"
+          },
+          "master_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Password"
+          },
+          "pg_bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Bin"
+          },
+          "http_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Pool"
+          },
+          "gevent_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gevent Pool"
+          },
+          "odoo_remote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odoo Remote"
+          },
+          "enterprise_remote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Remote"
+          }
+        },
+        "type": "object",
+        "title": "SettingsIn",
+        "description": "Only the fields sent change. An empty string resets one to its default (a password: keeps it)."
+      },
+      "SettingsOut": {
+        "properties": {
+          "pg_host": {
+            "type": "string",
+            "title": "Pg Host"
+          },
+          "pg_port": {
+            "type": "integer",
+            "title": "Pg Port"
+          },
+          "pg_user": {
+            "type": "string",
+            "title": "Pg User"
+          },
+          "pg_password_saved": {
+            "type": "boolean",
+            "title": "Pg Password Saved"
+          },
+          "master_password_saved": {
+            "type": "boolean",
+            "title": "Master Password Saved"
+          },
+          "pg_bin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pg Bin",
+            "description": "The PostgreSQL bin folder picked by hand; None means found on PATH"
+          },
+          "http_pool": {
+            "type": "string",
+            "title": "Http Pool"
+          },
+          "gevent_pool": {
+            "type": "string",
+            "title": "Gevent Pool"
+          },
+          "odoo_remote": {
+            "type": "string",
+            "title": "Odoo Remote"
+          },
+          "enterprise_remote": {
+            "type": "string",
+            "title": "Enterprise Remote"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/SettingsDefaults"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pg_host",
+          "pg_port",
+          "pg_user",
+          "pg_password_saved",
+          "master_password_saved",
+          "pg_bin",
+          "http_pool",
+          "gevent_pool",
+          "odoo_remote",
+          "enterprise_remote",
+          "defaults"
+        ],
+        "title": "SettingsOut"
       },
       "SnapshotIn": {
         "properties": {

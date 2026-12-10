@@ -82,6 +82,7 @@ odoodeck config set my_project --dev xml       # project.toml settings; also: co
 odoodeck db snapshot my_db -m "before import"  # also: list, create, drop, backup, restore, rollback
 odoodeck versions download 18.0 --enterprise   # also: list, remote, check, update
 odoodeck git status my_project                 # also: fetch, pull, switch
+odoodeck settings set --http-pool 8069-8199    # also: settings show, settings test-pg
 odoodeck health --fix
 ```
 

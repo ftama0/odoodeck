@@ -24,6 +24,7 @@ from odoodeck import (
     health,
     paths,
     ports,
+    preferences,
     project_config,
     projects,
     settings,
@@ -154,6 +155,83 @@ def credentials_cmd(
         raise typer.Exit(1) from exc
     saved = {"PostgreSQL": credentials.pg_password(user), "master": credentials.master_password()}
     console.print(", ".join(f"{k} password {'saved' if v else 'not set'}" for k, v in saved.items()))
+
+
+settings_app = typer.Typer(no_args_is_help=True, help="OdooDeck settings: PostgreSQL login, pg_bin, ports, remotes.")
+app.add_typer(settings_app, name="settings")
+
+
+def _print_settings(out: preferences.SettingsOut) -> None:
+    rows = [
+        ("PostgreSQL", f"{out.pg_user}@{out.pg_host}:{out.pg_port}"),
+        ("PostgreSQL password", "saved" if out.pg_password_saved else "not saved"),
+        ("Odoo master password", "saved" if out.master_password_saved else "not saved"),
+        ("pg_bin", out.pg_bin or "(found on PATH)"),
+        ("HTTP ports", out.http_pool),
+        ("gevent ports", out.gevent_pool),
+        ("Odoo remote", out.odoo_remote),
+        ("Enterprise remote", out.enterprise_remote),
+    ]
+    table = Table(show_header=False, box=None)
+    for key, value in rows:
+        table.add_row(f"[bold]{key}[/]", value)
+    console.print(table)
+
+
+@settings_app.command("show")
+def settings_show(as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output")] = False) -> None:
+    """Current settings. Passwords only show whether one is saved."""
+    with closing(state.connect()) as conn:
+        out = preferences.read(conn)
+    if as_json:
+        typer.echo(out.model_dump_json(indent=2))
+    else:
+        _print_settings(out)
+
+
+@settings_app.command("set")
+def settings_set(
+    pg_host: Annotated[str | None, typer.Option("--pg-host", help="PostgreSQL host; '' resets")] = None,
+    pg_port: Annotated[int | None, typer.Option("--pg-port", help="PostgreSQL port")] = None,
+    pg_user: Annotated[str | None, typer.Option("--pg-user", help="Database user projects use by default")] = None,
+    pg_bin: Annotated[str | None, typer.Option("--pg-bin", help="PostgreSQL bin folder; '' uses PATH")] = None,
+    http_pool: Annotated[str | None, typer.Option("--http-pool", help="e.g. 8069-8199; '' resets")] = None,
+    gevent_pool: Annotated[str | None, typer.Option("--gevent-pool", help="e.g. 8269-8399; '' resets")] = None,
+    odoo_remote: Annotated[str | None, typer.Option("--odoo-remote", help="Git remote for Odoo; '' resets")] = None,
+    enterprise_remote: Annotated[
+        str | None, typer.Option("--enterprise-remote", help="Git remote for Enterprise; '' resets")
+    ] = None,
+) -> None:
+    """Change settings. Passwords: odoodeck credentials."""
+    body = preferences.SettingsIn(
+        pg_host=pg_host,
+        pg_port=pg_port,
+        pg_user=pg_user,
+        pg_bin=pg_bin,
+        http_pool=http_pool,
+        gevent_pool=gevent_pool,
+        odoo_remote=odoo_remote,
+        enterprise_remote=enterprise_remote,
+    )
+    with closing(state.connect()) as conn:
+        try:
+            out = preferences.save(conn, body)
+        except preferences.SettingsError as exc:
+            console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+            raise typer.Exit(1) from exc
+    _print_settings(out)
+
+
+@settings_app.command("test-pg")
+def settings_test_pg() -> None:
+    """Log in to PostgreSQL with the saved settings."""
+    with closing(state.connect()) as conn:
+        try:
+            out = preferences.test_pg(conn, preferences.PgTestIn())
+        except db.DbError as exc:
+            console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+            raise typer.Exit(1) from exc
+    console.print(f"[green]Connected[/] as {out.user} to {out.host}:{out.port}, PostgreSQL {out.server_version}")
 
 
 @app.command("conf")

@@ -70,7 +70,7 @@ const { projects, groups } = useProjectGroups();
       </div>
     </section>
 
-    <span class="item disabled"><Settings2 :size="16" /><span class="grow">Settings</span></span>
+    <RouterLink to="/settings" class="item" active-class="active"><Settings2 :size="16" /><span class="grow">Settings</span></RouterLink>
   </aside>
 </template>
 

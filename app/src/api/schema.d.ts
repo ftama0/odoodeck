@@ -41,6 +41,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description PostgreSQL login, pg_bin, port pools and Odoo remotes. Passwords only say whether one is saved.
+         */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Settings
+         * @description Change settings; fields left out stay, an empty string resets one. Nothing is written if one is bad.
+         */
+        patch: operations["patch_settings_api_v1_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/test-pg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Pg
+         * @description Log in to PostgreSQL with these values (or the saved ones) without saving anything.
+         */
+        post: operations["test_pg_api_v1_settings_test_pg_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/credentials": {
         parameters: {
             query?: never;
@@ -1365,6 +1409,31 @@ export interface components {
              */
             created_folder: boolean;
         };
+        /**
+         * PgTestIn
+         * @description Try a login before saving it; fields left out use the saved ones.
+         */
+        PgTestIn: {
+            /** Pg Host */
+            pg_host?: string | null;
+            /** Pg Port */
+            pg_port?: number | null;
+            /** Pg User */
+            pg_user?: string | null;
+            /** Pg Password */
+            pg_password?: string | null;
+        };
+        /** PgTestOut */
+        PgTestOut: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** User */
+            user: string;
+            /** Server Version */
+            server_version: string;
+        };
         /** PlanFix */
         PlanFix: {
             /** Action */
@@ -1692,6 +1761,94 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** SettingsDefaults */
+        SettingsDefaults: {
+            /**
+             * Pg Host
+             * @default localhost
+             */
+            pg_host: string;
+            /**
+             * Pg Port
+             * @default 5432
+             */
+            pg_port: number;
+            /** Pg User */
+            pg_user?: string;
+            /**
+             * Http Pool
+             * @default 8069-8199
+             */
+            http_pool: string;
+            /**
+             * Gevent Pool
+             * @default 8269-8399
+             */
+            gevent_pool: string;
+            /**
+             * Odoo Remote
+             * @default https://github.com/odoo/odoo.git
+             */
+            odoo_remote: string;
+            /**
+             * Enterprise Remote
+             * @default https://github.com/odoo/enterprise.git
+             */
+            enterprise_remote: string;
+        };
+        /**
+         * SettingsIn
+         * @description Only the fields sent change. An empty string resets one to its default (a password: keeps it).
+         */
+        SettingsIn: {
+            /** Pg Host */
+            pg_host?: string | null;
+            /** Pg Port */
+            pg_port?: number | null;
+            /** Pg User */
+            pg_user?: string | null;
+            /** Pg Password */
+            pg_password?: string | null;
+            /** Master Password */
+            master_password?: string | null;
+            /** Pg Bin */
+            pg_bin?: string | null;
+            /** Http Pool */
+            http_pool?: string | null;
+            /** Gevent Pool */
+            gevent_pool?: string | null;
+            /** Odoo Remote */
+            odoo_remote?: string | null;
+            /** Enterprise Remote */
+            enterprise_remote?: string | null;
+        };
+        /** SettingsOut */
+        SettingsOut: {
+            /** Pg Host */
+            pg_host: string;
+            /** Pg Port */
+            pg_port: number;
+            /** Pg User */
+            pg_user: string;
+            /** Pg Password Saved */
+            pg_password_saved: boolean;
+            /** Master Password Saved */
+            master_password_saved: boolean;
+            /**
+             * Pg Bin
+             * @description The PostgreSQL bin folder picked by hand; None means found on PATH
+             */
+            pg_bin: string | null;
+            /** Http Pool */
+            http_pool: string;
+            /** Gevent Pool */
+            gevent_pool: string;
+            /** Odoo Remote */
+            odoo_remote: string;
+            /** Enterprise Remote */
+            enterprise_remote: string;
+            defaults: components["schemas"]["SettingsDefaults"];
+        };
         /** SnapshotIn */
         SnapshotIn: {
             /** Label */
@@ -1995,6 +2152,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+        };
+    };
+    patch_settings_api_v1_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_pg_api_v1_settings_test_pg_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PgTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PgTestOut"];
                 };
             };
             /** @description Validation Error */

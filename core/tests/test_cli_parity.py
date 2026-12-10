@@ -17,6 +17,9 @@ from odoodeck.jobs import JobManager
 PARITY: dict[str, tuple[str, ...]] = {
     "GET /health": ("health",),
     "POST /health/fix": ("health", "--fix"),
+    "GET /settings": ("settings", "show", "--json"),
+    "PATCH /settings": ("settings", "set", "--http-pool"),
+    "POST /settings/test-pg": ("settings", "test-pg"),
     "GET /settings/credentials": ("credentials",),
     "PUT /settings/credentials": ("credentials",),
     "POST /workspace/scan": ("scan",),

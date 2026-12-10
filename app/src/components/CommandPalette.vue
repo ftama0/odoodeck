@@ -18,6 +18,7 @@ import {
   Play,
   RotateCw,
   Search,
+  Settings2,
   Square,
 } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
@@ -174,6 +175,7 @@ const GLOBAL: Item[] = [
   { id: "new-project", section: "Commands", label: "New project…", icon: FolderPlus, run: () => go("/projects/new") },
   { id: "import", section: "Commands", label: "Import a workspace…", icon: FolderInput, run: () => go("/import") },
   { id: "health", section: "Commands", label: "Run health checks", icon: Activity, run: () => go("/health") },
+  { id: "settings", section: "Commands", label: "Settings", icon: Settings2, run: () => go("/settings") },
 ];
 
 const all = computed<Item[]>(() => {

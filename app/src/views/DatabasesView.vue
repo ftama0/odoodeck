@@ -44,7 +44,7 @@ const listError = computed(() => {
   const error = databases.error.value;
   if (!error) return null;
   const code = error instanceof CoreError ? error.code : undefined;
-  if (code === "PG_AUTH_FAILED") return { text: error.message, hint: "Save the PostgreSQL password: run odoodeck credentials." };
+  if (code === "PG_AUTH_FAILED") return { text: error.message, hint: "Save the PostgreSQL user and password in Settings.", settings: true };
   if (code === "PG_UNREACHABLE") return { text: error.message, hint: "Check that the PostgreSQL service is running.", health: true };
   return { text: error.message };
 });
@@ -109,6 +109,7 @@ async function create() {
         <p>{{ listError.text }}</p>
         <p v-if="listError.hint" class="sub">{{ listError.hint }}</p>
         <RouterLink v-if="listError.health" to="/health">Open Health</RouterLink>
+        <RouterLink v-if="listError.settings" to="/settings">Open Settings</RouterLink>
         <DButton size="sm" @click="databases.refetch()">Try again</DButton>
       </div>
       <p v-else-if="databases.isLoading.value" class="empty">Loading…</p>

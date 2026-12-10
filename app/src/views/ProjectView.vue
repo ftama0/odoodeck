@@ -22,7 +22,7 @@ import { useCommands } from "../stores/commands";
 import { useLogs } from "../stores/logs";
 
 type Problem = { code?: string; title: string; detail?: string };
-type Hint = { text: string; action?: "rebuild" | "health" | "logs" };
+type Hint = { text: string; action?: "rebuild" | "health" | "logs" | "settings" };
 
 const TABS = [
   { id: "overview", label: "Overview" },
@@ -38,7 +38,7 @@ const HINTS: Record<string, Hint> = {
   PORT_IN_USE: { text: "Another program holds this port. Stop it, or set http_port under [server] in project.toml." },
   NO_FREE_PORT: { text: "Every port in the pool is taken. Stop an instance you no longer need." },
   PG_UNREACHABLE: { text: "Check that the PostgreSQL service is running.", action: "health" },
-  PG_AUTH_FAILED: { text: "Save the right password with odoodeck credentials, then start again." },
+  PG_AUTH_FAILED: { text: "Save the right PostgreSQL password in Settings, then start again.", action: "settings" },
   VENV_BROKEN: { text: "A package is missing from the Python environment.", action: "rebuild" },
   VENV_PYTHON_TOO_OLD: { text: "The environment was built with an older Python than this Odoo needs.", action: "rebuild" },
   VENV_NOT_EMPTY: { text: "The venv folder holds files OdooDeck did not create. Move them away first." },
@@ -214,6 +214,7 @@ function runHint(action: Hint["action"]) {
   if (action === "rebuild") void sync(true);
   else if (action === "health") void router.push("/health");
   else if (action === "logs") tab.value = "logs";
+  else if (action === "settings") void router.push("/settings");
 }
 
 function openSite() {
@@ -355,6 +356,7 @@ watch(id, () => {
         <DButton v-if="hint?.action === 'rebuild'" size="sm" @click="runHint('rebuild')">Rebuild environment</DButton>
         <DButton v-else-if="hint?.action === 'health'" size="sm" @click="runHint('health')">Open Health</DButton>
         <DButton v-else-if="hint?.action === 'logs' && tab !== 'logs'" size="sm" @click="runHint('logs')">Show log</DButton>
+        <DButton v-else-if="hint?.action === 'settings'" size="sm" @click="runHint('settings')">Open Settings</DButton>
       </div>
 
       <div v-if="project.env === 'outdated' && !busy" class="banner banner--accent">
