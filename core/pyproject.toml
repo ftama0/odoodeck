@@ -1,6 +1,6 @@
 [project]
 name = "odoodeck"
-version = "0.1.2"
+version = "0.1.3"
 description = "OdooDeck core: manage Odoo versions, projects, instances and databases on Windows."
 readme = "README.md"
 license = "LicenseRef-Apache-2.0-with-Commons-Clause"
