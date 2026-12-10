@@ -469,8 +469,9 @@ export interface paths {
         put?: never;
         /**
          * Rollback Snapshot
-         * @description Put the database and filestore back as they were (job). A running instance is stopped first and
-         *     started again after.
+         * @description Put the database and filestore back as they were (job). `confirm` must repeat the name. With
+         *     `snapshot`, the current state is kept as a "Before rollback" snapshot first. A running instance is
+         *     stopped first and started again after.
          */
         post: operations["rollback_snapshot_api_v1_databases__name__snapshots__snapshot_id__rollback_post"];
         delete?: never;
@@ -528,7 +529,8 @@ export interface paths {
         put?: never;
         /**
          * Restore Database
-         * @description Restore a backup into a new database, neutralize it, snapshot it and link the project (job).
+         * @description Restore a backup, neutralize it, snapshot it and link the project (job). Restoring over a database
+         *     that exists needs `confirm` to repeat its name; the old one is put back if the restore fails.
          */
         post: operations["restore_database_api_v1_databases_restore_post"];
         delete?: never;
@@ -1778,6 +1780,8 @@ export interface components {
              * @default true
              */
             link: boolean;
+            /** Confirm */
+            confirm?: string | null;
         };
         /** RestoreOut */
         RestoreOut: {
@@ -1789,6 +1793,11 @@ export interface components {
             snapshot_id: number | null;
             /** Linked */
             linked: boolean;
+            /**
+             * Replaced
+             * @default false
+             */
+            replaced: boolean;
         };
         /** ScanIn */
         ScanIn: {
@@ -3034,7 +3043,10 @@ export interface operations {
     };
     rollback_snapshot_api_v1_databases__name__snapshots__snapshot_id__rollback_post: {
         parameters: {
-            query?: never;
+            query?: {
+                confirm?: string;
+                snapshot?: boolean;
+            };
             header?: never;
             path: {
                 name: string;

@@ -152,6 +152,7 @@ class RestoreIn(BaseModel):
     neutralize: bool = True  # on by default, so a production copy sends no mail and charges no cards
     snapshot: bool = True  # take an "After restore" snapshot
     link: bool = True
+    confirm: str | None = None  # repeats `name` to restore over a database that already exists
 
 
 class DownloadIn(BaseModel):
@@ -676,9 +677,12 @@ def create_app(
         return JobOut.model_validate(jobs.submit("db.snapshot", work).to_dict())
 
     @v1.post("/databases/{name}/snapshots/{snapshot_id}/rollback", status_code=202)
-    def rollback_snapshot(name: str, snapshot_id: int) -> JobOut:
-        """Put the database and filestore back as they were (job). A running instance is stopped first and
-        started again after."""
+    def rollback_snapshot(name: str, snapshot_id: int, confirm: str = "", snapshot: bool = True) -> JobOut:
+        """Put the database and filestore back as they were (job). `confirm` must repeat the name. With
+        `snapshot`, the current state is kept as a "Before rollback" snapshot first. A running instance is
+        stopped first and started again after."""
+        if confirm != name:
+            raise ProblemError(422, "CONFIRM_MISMATCH", "Type the database name to confirm", f"Expected {name}")
         with closing(state.connect()) as conn:
             link = db.links(conn).get(name)
             if snapshot_id not in {s.id for s in snapshots.list_snapshots(conn, name, db.data_dir(link))}:
@@ -687,13 +691,27 @@ def create_app(
 
         def work(ctx: JobContext) -> dict[str, Any]:
             restart = bool(link and toml and run.info(link.project_id).state in ("starting", "running"))
+            before: int | None = None
             try:
                 if restart and link:
                     ctx.progress(0.05, f"Stopping {link.name}")
                     run.stop(link.project_id, wait=True)
                 try:
+                    if snapshot:
+                        before = snapshots.take(
+                            db.server(),
+                            name,
+                            db.data_dir(link),
+                            lambda f, m: ctx.progress(0.05 + f * 0.25, m),
+                            "Before rollback",
+                            "automatic",
+                        ).id
                     snapshots.rollback(
-                        db.server(), name, snapshot_id, db.data_dir(link), lambda f, m: ctx.progress(f * 0.9, m)
+                        db.server(),
+                        name,
+                        snapshot_id,
+                        db.data_dir(link),
+                        lambda f, m: ctx.progress(0.3 + f * 0.6 if snapshot else f * 0.9, m),
                     )
                 finally:
                     # A failed roll back leaves the database as it was, so the instance comes back either way.
@@ -702,7 +720,7 @@ def create_app(
                         run.start(link.project_id, toml, lambda f, m: None)
             except (db.DbError, RunnerError, envs.EnvError) as exc:
                 raise job_error(exc) from exc
-            return {"name": name, "snapshot_id": snapshot_id, "restarted": restart}
+            return {"name": name, "snapshot_id": snapshot_id, "restarted": restart, "before_snapshot_id": before}
 
         return JobOut.model_validate(jobs.submit("db.rollback", work).to_dict())
 
@@ -735,7 +753,8 @@ def create_app(
 
     @v1.post("/databases/restore", status_code=202)
     def restore_database(body: RestoreIn) -> JobOut:
-        """Restore a backup into a new database, neutralize it, snapshot it and link the project (job)."""
+        """Restore a backup, neutralize it, snapshot it and link the project (job). Restoring over a database
+        that exists needs `confirm` to repeat its name; the old one is put back if the restore fails."""
         file = Path(body.file)
         name = body.name or backups.default_name(file)
         project = (body.project_id, project_file(body.project_id)) if body.project_id is not None else None
@@ -745,13 +764,26 @@ def create_app(
             db.check_name(name)
             if body.neutralize and project is None:
                 raise db.DbError("NEUTRALIZE_NEEDS_PROJECT", "Neutralize runs the project's Odoo", "Pick a project.")
+            with db.connect(db.server()) as pg:
+                replace = db.exists(pg, name)
         except db.DbError as exc:
             raise db_problem(exc) from exc
+        if replace:
+            if body.confirm != name:
+                raise ProblemError(
+                    409,
+                    "DB_EXISTS",
+                    f"A database named {name} already exists",
+                    "Type its name to replace it. The current database and its filestore are dropped.",
+                    fix={"action": "confirm", "label": f"Replace {name}"},
+                )
+            if busy := running_link(name):
+                raise ProblemError(409, "DB_IN_USE", f"{busy.name} is running on {name}", "Stop it first.")
 
         def work(ctx: JobContext) -> dict[str, Any]:
             try:
                 out = backups.restore_flow(
-                    db.server(), file, name, ctx.progress, project, body.neutralize, body.snapshot, body.link
+                    db.server(), file, name, ctx.progress, project, body.neutralize, body.snapshot, body.link, replace
                 )
             except (db.DbError, RunnerError, envs.EnvError) as exc:
                 raise job_error(exc) from exc

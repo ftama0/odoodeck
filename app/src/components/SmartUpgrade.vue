@@ -142,7 +142,8 @@ async function rollback() {
     "rollback",
     () =>
       requireApi().POST("/api/v1/databases/{name}/snapshots/{snapshot_id}/rollback", {
-        params: { path: { name, snapshot_id: snap } },
+        // The user asked for this roll back of the failed run's own snapshot; the failed state is not worth keeping.
+        params: { path: { name, snapshot_id: snap }, query: { confirm: name, snapshot: false } },
       }),
     "The roll back failed",
   );

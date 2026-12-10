@@ -7,7 +7,7 @@ import { AlertTriangle, Upload, X } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { requireApi } from "../core";
 import { useJobRunner } from "../jobs";
-import { useProjects } from "../queries";
+import { useDatabases, useProjects } from "../queries";
 import DButton from "./ui/DButton.vue";
 import DiagnosticsButton from "./DiagnosticsButton.vue";
 import DToggle from "./ui/DToggle.vue";
@@ -17,6 +17,7 @@ const emit = defineEmits<{ restored: [name: string] }>();
 
 const BACKUP = /\.(zip|dump)$/i;
 const projects = useProjects();
+const databases = useDatabases();
 const { busy, progress, problem, run } = useJobRunner<"restore">();
 
 const file = ref<string | null>(null);
@@ -26,6 +27,9 @@ const neutralize = ref(true);
 const snapshot = ref(true);
 const hovering = ref(false);
 const refused = ref<string | null>(null);
+const replaceName = ref("");
+// The core's word wins when the list is stale: it answered DB_EXISTS for this name.
+const toldExists = ref<string | null>(null);
 
 watch(
   () => props.projectId,
@@ -35,10 +39,20 @@ watch(
 );
 
 const fileName = computed(() => file.value?.split(/[\\/]/).pop() ?? "");
+const existing = computed(() => {
+  const n = name.value.trim();
+  if (!n) return null;
+  return databases.data.value?.find((d) => d.name === n) ?? (toldExists.value === n ? { name: n, in_use: false, project_name: null, snapshots: 0 } : null);
+});
 const blocked = computed(() => {
   if (!name.value.trim()) return "Name the new database.";
   if (neutralize.value && projectId.value === null) return "Neutralize runs a project's Odoo: pick the project, or turn it off.";
+  if (existing.value?.in_use) return `Stop ${existing.value.project_name} first: it is running on ${existing.value.name}.`;
+  if (existing.value && replaceName.value !== existing.value.name) return `Type ${existing.value.name} to replace it.`;
   return null;
+});
+watch(name, () => {
+  replaceName.value = "";
 });
 
 /** Odoo's rule for names: letters, digits, _ . - and a letter or digit first. */
@@ -71,6 +85,7 @@ async function browse() {
 function clear() {
   file.value = null;
   problem.value = null;
+  replaceName.value = "";
 }
 
 async function restore() {
@@ -86,11 +101,19 @@ async function restore() {
           neutralize: neutralize.value,
           snapshot: snapshot.value,
           link: true,
+          confirm: existing.value ? replaceName.value : null,
         },
       }),
     "The restore failed",
   );
-  if (!job) return;
+  if (!job) {
+    if (problem.value?.code === "DB_EXISTS") {
+      toldExists.value = name.value.trim();
+      problem.value = null; // the replace box below asks for the name instead
+    }
+    return;
+  }
+  void databases.refetch();
   const restored = name.value.trim();
   file.value = null;
   emit("restored", restored);
@@ -140,8 +163,8 @@ onUnmounted(() => {
       </div>
       <div class="fields">
         <label class="field">
-          <span class="label">New database</span>
-          <input v-model="name" class="input mono" aria-label="New database name" :disabled="busy !== null" />
+          <span class="label">{{ existing ? "Replace database" : "New database" }}</span>
+          <input v-model="name" class="input mono" aria-label="Database name" :disabled="busy !== null" spellcheck="false" />
         </label>
         <label class="field">
           <span class="label">For project</span>
@@ -155,8 +178,27 @@ onUnmounted(() => {
         <DToggle v-model="neutralize" label="Neutralize after restore" hint="mail, crons, payments off" />
         <DToggle v-model="snapshot" label="Snapshot right after" hint="clean starting point" />
       </div>
+      <div v-if="existing" class="replace" role="alert">
+        <AlertTriangle :size="15" />
+        <div class="grow">
+          <strong>{{ existing.name }} already exists.</strong>
+          <span class="sub">
+            Restoring replaces it and its filestore. Its snapshots stay. If the restore fails, the current one is put back.
+          </span>
+          <input
+            v-model="replaceName"
+            class="input mono"
+            :placeholder="`Type ${existing.name} to replace it`"
+            aria-label="Database name to confirm the replace"
+            spellcheck="false"
+            :disabled="busy !== null"
+          />
+        </div>
+      </div>
       <div class="actions">
-        <DButton variant="primary" :disabled="blocked !== null || busy !== null" @click="restore">Restore</DButton>
+        <DButton :variant="existing ? 'danger' : 'primary'" :disabled="blocked !== null || busy !== null" @click="restore">
+          {{ existing ? `Replace ${existing.name}` : "Restore" }}
+        </DButton>
         <span v-if="busy" class="sub" role="status">{{ progress || "Restoring…" }}</span>
         <span v-else-if="blocked" class="sub">{{ blocked }}</span>
       </div>
@@ -175,6 +217,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.replace {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+.replace .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.replace .sub {
+  color: inherit;
+}
+.replace .input {
+  max-width: 340px;
+}
 .restore {
   display: flex;
   flex-direction: column;

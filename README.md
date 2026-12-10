@@ -80,6 +80,7 @@ odoodeck modules list my_project               # module states in the project's 
 odoodeck modules install my_project my_module  # snapshot, -i, start again (also: upgrade)
 odoodeck config set my_project --dev xml       # project.toml settings; also: config show
 odoodeck db snapshot my_db -m "before import"  # also: list, create, drop, backup, restore, rollback
+odoodeck db restore my_db.zip -n my_db --replace -p my_project  # over an existing db; asks for its name
 odoodeck versions download 18.0 --enterprise   # also: list, remote, check, update
 odoodeck git status my_project                 # also: fetch, pull, switch
 odoodeck settings set --http-pool 8069-8199    # also: settings show, settings test-pg

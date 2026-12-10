@@ -17,7 +17,19 @@ from psycopg import sql
 from pydantic import BaseModel
 
 from odoodeck import health, procs, settings
-from odoodeck.db import DbError, Server, _drop, check_name, connect, exists, link_project, series, snapshots
+from odoodeck.db import (
+    SNAP_MARK,
+    DbError,
+    Server,
+    _drop,
+    check_name,
+    connect,
+    exists,
+    link_project,
+    series,
+    snapshots,
+    terminate,
+)
 from odoodeck.runner import prepare
 from odoodeck.workspace import odoo_conf, project_toml
 
@@ -197,6 +209,52 @@ def restore(
     progress(1.0, f"Restored {name}")
 
 
+def _aside(name: str) -> str:
+    return f"{name[: snapshots.PREFIX]}{SNAP_MARK}replaced"
+
+
+def _restore_over(
+    srv: Server,
+    file: Path,
+    name: str,
+    store: Path,
+    progress: Progress,
+    neutralize: list[str] | None,
+    cwd: Path | None,
+) -> None:
+    """Restore into `name` although it exists: the old database and filestore are moved aside first, put back
+    if the restore fails, and dropped once it succeeds. The caller has had the user confirm the name."""
+    aside, aside_store = _aside(name), store.with_name(f"{name}{SNAP_MARK}replaced")
+    with connect(srv) as pg:
+        moved = exists(pg, name)
+        if moved:
+            progress(0.0, f"Moving the current {name} aside")
+            if exists(pg, aside):
+                _drop(pg, aside)
+            terminate(pg, name)
+            pg.execute(sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(name), sql.Identifier(aside)))
+    moved_store = store.exists()
+    if moved_store:
+        shutil.rmtree(aside_store, ignore_errors=True)
+        store.rename(aside_store)
+    try:
+        restore(srv, file, name, store, progress, neutralize, cwd)
+    except BaseException:
+        if moved_store and not store.exists():
+            aside_store.rename(store)
+        if moved:
+            with connect(srv) as pg:
+                if not exists(pg, name) and exists(pg, aside):
+                    pg.execute(
+                        sql.SQL("ALTER DATABASE {} RENAME TO {}").format(sql.Identifier(aside), sql.Identifier(name))
+                    )
+        raise
+    with connect(srv) as pg:
+        if exists(pg, aside):
+            _drop(pg, aside)
+    shutil.rmtree(aside_store, ignore_errors=True)
+
+
 def neutralize_command(command: list[str], name: str) -> list[str]:
     """`python odoo-bin neutralize -c conf -d <db>`: the subcommand goes right after odoo-bin."""
     return [*command[:2], "neutralize", *command[2:], "-d", name]
@@ -223,6 +281,7 @@ class RestoreOut(BaseModel):
     neutralized: bool
     snapshot_id: int | None
     linked: bool
+    replaced: bool = False
 
 
 def restore_flow(
@@ -234,6 +293,7 @@ def restore_flow(
     neutralize: bool = True,
     snapshot: bool = True,
     link: bool = True,
+    replace: bool = False,
 ) -> RestoreOut:
     """Spec flow E: restore, neutralize with the project's Odoo, snapshot "After restore", link the project.
 
@@ -258,7 +318,15 @@ def restore_flow(
             "Neutralize runs the project's Odoo",
             "Pick the project the database is for, or restore without neutralizing.",
         )
-    restore(srv, file, name, folder / "filestore" / name, lambda f, m: progress(0.1 + f * 0.75, m), command, cwd)
+    store = folder / "filestore" / name
+
+    def step(f: float, m: str) -> None:
+        progress(0.1 + f * 0.75, m)
+
+    if replace:
+        _restore_over(srv, file, name, store, step, command, cwd)
+    else:
+        restore(srv, file, name, store, step, command, cwd)
     snapshot_id = None
     if snapshot:
         snap = snapshots.take(srv, name, folder, lambda f, m: progress(0.85 + f * 0.1, m), "After restore", "automatic")
@@ -266,4 +334,4 @@ def restore_flow(
     if linked and project:
         link_project(project[1], name)
     progress(1.0, f"Restored {name}")
-    return RestoreOut(name=name, neutralized=bool(command), snapshot_id=snapshot_id, linked=linked)
+    return RestoreOut(name=name, neutralized=bool(command), snapshot_id=snapshot_id, linked=linked, replaced=replace)

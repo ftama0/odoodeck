@@ -34,6 +34,7 @@ const label = ref("");
 const labelInput = ref<HTMLInputElement | null>(null);
 const confirmRollback = ref<number | null>(null);
 const snapshotFirst = ref(true);
+const rollbackName = ref("");
 const confirmDelete = ref<number | null>(null);
 const menuOpen = ref(false);
 const dropping = ref(false);
@@ -48,6 +49,12 @@ watch(
     confirmRollback.value = confirmDelete.value = null;
   },
 );
+
+function askRollback(id: number) {
+  confirmRollback.value = id;
+  rollbackName.value = "";
+  snapshotFirst.value = true;
+}
 
 const facts = computed(() => {
   const d = database.value;
@@ -93,17 +100,18 @@ async function backUp() {
 async function rollBack(id: number) {
   confirmRollback.value = null;
   notice.value = null;
-  // Ending connections is fine here: the roll back stops the instance anyway.
-  if (snapshotFirst.value && !(await takeSnapshot(true, "Before roll back"))) return;
+  // The core snapshots the current state after stopping a running instance, then rolls back.
+  const keep = snapshotFirst.value;
   const job = await run(
     "rollback",
     () =>
       requireApi().POST("/api/v1/databases/{name}/snapshots/{snapshot_id}/rollback", {
-        params: { path: { name: props.name, snapshot_id: id } },
+        params: { path: { name: props.name, snapshot_id: id }, query: { confirm: rollbackName.value, snapshot: keep } },
       }),
     "The roll back failed",
   );
-  if (job) notice.value = { text: "Rolled back" };
+  if (job) notice.value = { text: keep ? 'Rolled back. The state before is kept as "Before rollback".' : "Rolled back" };
+  void snapshots.refetch();
 }
 
 async function deleteSnapshot(id: number) {
@@ -246,10 +254,10 @@ watch(
               <button type="button" class="icon icon--sm" aria-label="Delete snapshot" title="Delete snapshot" :disabled="busy !== null" @click="confirmDelete = snap.id">
                 <Trash2 :size="13" />
               </button>
-              <DButton size="sm" :disabled="busy !== null" @click="confirmRollback = snap.id">Roll back</DButton>
+              <DButton size="sm" :disabled="busy !== null" @click="askRollback(snap.id)">Roll back</DButton>
             </template>
           </div>
-          <div v-if="confirmRollback === snap.id" class="row confirm-row">
+          <form v-if="confirmRollback === snap.id" class="row confirm-row" @submit.prevent="rollbackName === database.name && rollBack(snap.id)">
             <RotateCcw :size="15" class="muted" />
             <div class="grow">
               <div>
@@ -257,10 +265,17 @@ watch(
                 {{ database.project_name }} restarts</span>.
               </div>
               <DToggle v-model="snapshotFirst" label="Snapshot the current state first" hint="so this can be undone" class="toggle" />
+              <input
+                v-model="rollbackName"
+                class="input mono confirm-name"
+                :placeholder="`Type ${database.name} to confirm`"
+                aria-label="Database name to confirm the roll back"
+                spellcheck="false"
+              />
             </div>
-            <DButton size="sm" variant="danger" @click="rollBack(snap.id)">Roll back</DButton>
+            <DButton size="sm" variant="danger" :disabled="rollbackName !== database.name" @click="rollBack(snap.id)">Roll back</DButton>
             <DButton size="sm" variant="ghost" @click="confirmRollback = null">Cancel</DButton>
-          </div>
+          </form>
         </div>
       </div>
     </section>
@@ -543,6 +558,12 @@ h3 {
   color: var(--text-muted);
 }
 .toggle {
+  margin-top: 8px;
+}
+.confirm-name {
+  display: block;
+  width: 100%;
+  max-width: 340px;
   margin-top: 8px;
 }
 </style>

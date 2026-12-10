@@ -1167,7 +1167,7 @@
     "/api/v1/databases/{name}/snapshots/{snapshot_id}/rollback": {
       "post": {
         "summary": "Rollback Snapshot",
-        "description": "Put the database and filestore back as they were (job). A running instance is stopped first and\nstarted again after.",
+        "description": "Put the database and filestore back as they were (job). `confirm` must repeat the name. With\n`snapshot`, the current state is kept as a \"Before rollback\" snapshot first. A running instance is\nstopped first and started again after.",
         "operationId": "rollback_snapshot_api_v1_databases__name__snapshots__snapshot_id__rollback_post",
         "parameters": [
           {
@@ -1186,6 +1186,26 @@
             "schema": {
               "type": "integer",
               "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Confirm"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Snapshot"
             }
           }
         ],
@@ -1308,7 +1328,7 @@
     "/api/v1/databases/restore": {
       "post": {
         "summary": "Restore Database",
-        "description": "Restore a backup into a new database, neutralize it, snapshot it and link the project (job).",
+        "description": "Restore a backup, neutralize it, snapshot it and link the project (job). Restoring over a database\nthat exists needs `confirm` to repeat its name; the old one is put back if the restore fails.",
         "operationId": "restore_database_api_v1_databases_restore_post",
         "requestBody": {
           "content": {
@@ -4397,6 +4417,17 @@
             "type": "boolean",
             "title": "Link",
             "default": true
+          },
+          "confirm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm"
           }
         },
         "type": "object",
@@ -4429,6 +4460,11 @@
           "linked": {
             "type": "boolean",
             "title": "Linked"
+          },
+          "replaced": {
+            "type": "boolean",
+            "title": "Replaced",
+            "default": false
           }
         },
         "type": "object",

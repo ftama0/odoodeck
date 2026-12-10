@@ -276,7 +276,7 @@ def test_api_rollback_of_an_unknown_snapshot_is_404(tmp_path):
     register(make_project(tmp_path, "itr_dev"))
     with client_with() as c:
         assert c.get("/api/v1/databases/itr_dev/snapshots", headers=AUTH).json() == []
-        r = c.post("/api/v1/databases/itr_dev/snapshots/99/rollback", headers=AUTH)
+        r = c.post("/api/v1/databases/itr_dev/snapshots/99/rollback?confirm=itr_dev", headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (404, "SNAPSHOT_NOT_FOUND")
         r = c.delete("/api/v1/databases/itr_dev/snapshots/99", headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (404, "SNAPSHOT_NOT_FOUND")

@@ -714,11 +714,34 @@ def db_restore(
     ] = True,
     snapshot: Annotated[bool, typer.Option("--snapshot/--no-snapshot", help="Snapshot it after restore")] = True,
     link: Annotated[bool, typer.Option("--link/--no-link", help="Name it in project.toml if unset")] = True,
+    replace: Annotated[
+        bool, typer.Option("--replace", help="Restore over a database that exists (asks you to type its name)")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="With --replace: skip typing the name")] = False,
 ) -> None:
-    """Restore a backup into a new database."""
+    """Restore a backup into a new database, or over an existing one with --replace."""
     if neutralize and project is None:
         console.print("[red]Neutralize runs the project's Odoo.[/] Add --project, or --no-neutralize.")
         raise typer.Exit(2)
+    name = name or backups.default_name(file)
+    try:
+        db.check_name(name)
+        with db.connect(db.server()) as pg:
+            over = db.exists(pg, name)
+    except db.DbError as exc:
+        raise _db_fail(exc) from exc
+    if over:
+        if not replace:
+            console.print(f"[red]A database named {name} already exists.[/] Add --replace to restore over it.")
+            raise typer.Exit(1)
+        with closing(state.connect()) as conn:
+            busy = db.in_use_by(conn, name)
+        if busy:
+            console.print(f"[red]{busy.name} is running on {name}.[/] Stop it first: odoodeck stop {busy.name}")
+            raise typer.Exit(1)
+        if not yes and typer.prompt(f"Type {name} to replace it and its filestore") != name:
+            console.print("Not restored")
+            raise typer.Exit(1)
     target = None
     if project:
         pid = _project_id(project)
@@ -727,12 +750,12 @@ def db_restore(
         assert path is not None
         target = (pid, path)
     try:
-        out = backups.restore_flow(
-            db.server(), file, name or backups.default_name(file), _show, target, neutralize, snapshot, link
-        )
+        out = backups.restore_flow(db.server(), file, name, _show, target, neutralize, snapshot, link, over)
     except (db.DbError, RunnerError, envs.EnvError) as exc:
         raise _db_fail(exc) from exc
-    notes = [n for n, on in (("neutralized", out.neutralized), ("linked", out.linked)) if on]
+    notes = [
+        n for n, on in (("replaced", out.replaced), ("neutralized", out.neutralized), ("linked", out.linked)) if on
+    ]
     if out.snapshot_id:
         notes.append(f"snapshot {out.snapshot_id}")
     console.print(f"[green]Restored {out.name}[/]" + (f" ({', '.join(notes)})" if notes else ""))
@@ -783,23 +806,37 @@ def db_snapshots(
 def db_rollback(
     name: Annotated[str, typer.Argument(help="Database to roll back")],
     snapshot_id: Annotated[int, typer.Argument(help="Snapshot id (see db snapshots)")],
-    yes: Annotated[bool, typer.Option("--yes", help="Don't ask")] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Skip typing the name to confirm")] = False,
+    snapshot: Annotated[
+        bool, typer.Option("--snapshot/--no-snapshot", help="Keep the current state as a snapshot first")
+    ] = True,
 ) -> None:
-    """Put a database and its filestore back as they were at a snapshot. Changes since are lost."""
+    """Put a database and its filestore back as they were at a snapshot. Changes since are lost, unless the
+    current state is kept as a "Before rollback" snapshot (the default)."""
     with closing(state.connect()) as conn:
         busy = db.in_use_by(conn, name)
         if busy:
             console.print(f"[red]{busy.name} is running on {name}.[/] Stop it first: odoodeck stop {busy.name}")
             raise typer.Exit(1)
         folder = db.data_dir(db.links(conn).get(name))
-    if not yes and not typer.confirm(f"Roll {name} back to snapshot {snapshot_id}? Changes since are lost"):
+        if snapshot_id not in {s.id for s in snapshots.list_snapshots(conn, name, folder)}:
+            console.print(f"[red]No snapshot {snapshot_id} of {name}.[/] See: odoodeck db snapshots {name}")
+            raise typer.Exit(1)
+    lost = "kept as a snapshot first" if snapshot else "lost"
+    if (
+        not yes
+        and typer.prompt(f"Type {name} to roll it back to snapshot {snapshot_id} (changes since are {lost})") != name
+    ):
         console.print("Not rolled back")
         raise typer.Exit(1)
     try:
-        snapshots.rollback(db.server(), name, snapshot_id, folder, _show)
+        srv = db.server()
+        before = snapshots.take(srv, name, folder, _show, "Before rollback", "automatic") if snapshot else None
+        snapshots.rollback(srv, name, snapshot_id, folder, _show)
     except db.DbError as exc:
         raise _db_fail(exc) from exc
-    console.print(f"[green]Rolled {name} back to snapshot {snapshot_id}[/]")
+    kept = f" (the state before is snapshot {before.id})" if before else ""
+    console.print(f"[green]Rolled {name} back to snapshot {snapshot_id}[/]{kept}")
 
 
 @db_app.command("snapshot-drop")
