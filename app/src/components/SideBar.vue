@@ -40,13 +40,13 @@ const { projects, groups } = useProjectGroups();
     <section aria-label="Projects" class="projects">
       <div class="section-head">
         <span>Projects</span>
-        <RouterLink to="/import" class="add" aria-label="Import a workspace" title="Import a workspace">
+        <RouterLink to="/projects/new" class="add" aria-label="New project" title="New project">
           <Plus :size="15" />
         </RouterLink>
       </div>
       <p v-if="projects.isError.value" class="empty">{{ projects.error.value?.message }}</p>
       <p v-else-if="projects.data.value && !projects.data.value.length" class="empty">
-        No projects yet. <RouterLink to="/import">Import a workspace</RouterLink> to bring yours in.
+        No projects yet. <RouterLink to="/import">Import a workspace</RouterLink> or <RouterLink to="/projects/new">make a new one</RouterLink>.
       </p>
       <div v-else class="list">
         <template v-for="group in groups" :key="group.label">

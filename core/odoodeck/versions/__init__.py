@@ -6,8 +6,10 @@ Remote list from `git ls-remote`, shallow single-branch clones, commits-behind c
 import re
 import sqlite3
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -90,21 +92,38 @@ class VersionOut(BaseModel):
     python: str
     projects: int = Field(description="Registered projects whose project.toml points at this source")
     trees: list[TreeOut]
+    venvs: list[str] = Field(default_factory=list, description="Python environments its projects use, most used first")
+    projects_root: str = Field(description="Where a new project of this version goes by default")
 
 
 def _same(a: Path, b: Path) -> bool:
     return str(a.resolve()).lower() == str(b.resolve()).lower()
 
 
-def _project_sources(conn: sqlite3.Connection) -> list[Path]:
-    found: list[Path] = []
+@dataclass
+class _Use:
+    source: Path
+    folder: Path
+    venv: Path | None
+    series: str
+
+
+def _project_sources(conn: sqlite3.Connection) -> list[_Use]:
+    found: list[_Use] = []
     for row in conn.execute("SELECT toml_path FROM projects"):
         toml = Path(row["toml_path"])
         try:
-            found.append(project_toml.resolve(toml, project_toml.read(toml).paths.odoo))
+            project = project_toml.read(toml)
         except (OSError, ValueError, ValidationError):
             continue
+        venv = project_toml.resolve(toml, project.paths.venv) if project.paths.venv else None
+        found.append(_Use(project_toml.resolve(toml, project.paths.odoo), toml.parent, venv, project.odoo_version))
     return found
+
+
+def _most_used(paths: list[Path]) -> list[str]:
+    counts = Counter(str(p) for p in paths)
+    return [p for p, _ in counts.most_common()]
 
 
 def _tree(conn: sqlite3.Connection, kind: TreeKind, path: Path) -> TreeOut:
@@ -130,14 +149,20 @@ def list_versions(conn: sqlite3.Connection) -> list[VersionOut]:
     out: list[VersionOut] = []
     for row in conn.execute("SELECT * FROM versions"):
         source = Path(row["source_path"])
+        uses = [u for u in sources if _same(u.source, source)]
+        # No project on this source yet: take the defaults from projects of the same series.
+        near = uses or [u for u in sources if u.series == row["version"]]
+        roots = _most_used([u.folder.parent for u in near])
         out.append(
             VersionOut(
                 id=row["id"],
                 version=row["version"],
                 edition=row["edition"],
                 python=row["python"] or envs.PYTHON_FOR_SERIES.get(major(row["version"]) or 0, envs.DEFAULT_PYTHON),
-                projects=sum(1 for s in sources if _same(s, source)),
+                projects=len(uses),
                 trees=[_tree(conn, kind, path) for kind, path in _trees(row)],
+                venvs=[v for v in _most_used([u.venv for u in near if u.venv]) if (Path(v) / "pyvenv.cfg").is_file()],
+                projects_root=roots[0] if roots else str(source.parent / "projects"),
             )
         )
     return sorted(out, key=lambda v: (major(v.version) or 0, v.version), reverse=True)

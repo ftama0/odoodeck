@@ -41,6 +41,7 @@ from odoodeck.runner import InstanceInfo, Runner, RunnerError, State, entry_dict
 from odoodeck.upgrade import modules as project_modules
 from odoodeck.upgrade import run as upgrade_run
 from odoodeck.upgrade.watch import ChangeWatcher
+from odoodeck.workspace import new_project as new_project_mod
 from odoodeck.workspace import project_toml
 from odoodeck.workspace.models import ApplyResult, ImportPlan, ProjectToml
 
@@ -466,6 +467,22 @@ def create_app(
             return projects.detail(path)
         except (OSError, ValueError) as exc:
             raise ProblemError(422, "PROJECT_TOML_INVALID", "project.toml could not be read", str(exc)) from exc
+
+    @v1.post("/projects", status_code=201)
+    def new_project(body: new_project_mod.NewProjectIn, dry_run: bool = False) -> new_project_mod.NewProjectOut:
+        """Make the project folder, write its project.toml and register it. Create its database afterwards with
+        POST /databases, or pass an existing one. `dry_run` only checks the input (id 0)."""
+        with closing(state.connect()) as conn:
+            try:
+                if dry_run:
+                    return new_project_mod.check(conn, body)
+                return new_project_mod.create(conn, body)
+            except new_project_mod.NewProjectError as exc:
+                raise ProblemError(exc.status, exc.code, exc.title, exc.detail) from exc
+            except OSError as exc:
+                raise ProblemError(
+                    409, "FOLDER_NOT_WRITABLE", "The project folder could not be written", str(exc)
+                ) from exc
 
     def config_out(project_id: int, path: Path, project: ProjectToml) -> project_config.ConfigOut:
         running = run.info(project_id).state in ("starting", "running")

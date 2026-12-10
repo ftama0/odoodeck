@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   FolderInput,
+  FolderPlus,
   GitBranch,
   type LucideIcon,
   PanelBottom,
@@ -170,6 +171,7 @@ const GLOBAL: Item[] = [
   { id: "versions", section: "Commands", label: "Download an Odoo version…", icon: Download, run: () => go("/versions") },
   { id: "restore", section: "Commands", label: "Restore a database backup…", icon: Database, run: () => go("/databases") },
   { id: "databases", section: "Commands", label: "Show databases", icon: Database, run: () => go("/databases") },
+  { id: "new-project", section: "Commands", label: "New project…", icon: FolderPlus, run: () => go("/projects/new") },
   { id: "import", section: "Commands", label: "Import a workspace…", icon: FolderInput, run: () => go("/import") },
   { id: "health", section: "Commands", label: "Run health checks", icon: Activity, run: () => go("/health") },
 ];

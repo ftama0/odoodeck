@@ -36,7 +36,7 @@ from odoodeck.db import backups, snapshots
 from odoodeck.git import repos
 from odoodeck.runner import RunnerError, prepare
 from odoodeck.upgrade import modules as project_modules
-from odoodeck.workspace import odoo_conf, project_toml
+from odoodeck.workspace import new_project, odoo_conf, project_toml
 from odoodeck.workspace.models import Port, TomlDatabase, TomlServer
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Manage Odoo on Windows.")
@@ -442,6 +442,56 @@ def project_list(as_json: Annotated[bool, typer.Option("--json", help="Machine-r
         port = p.get("port") or p.get("http_port") or ""
         table.add_row(str(p["id"]), p["name"], f"{p['odoo_version']} {p['edition']}", p["state"], str(port), p["env"])
     console.print(table)
+
+
+@project_app.command("new")
+def project_new(
+    name: Annotated[str, typer.Argument(help="Folder name of the new project")],
+    version: Annotated[str, typer.Option("--version", "-v", help="Odoo version id or series, e.g. 18.0")],
+    enterprise: Annotated[bool, typer.Option("--enterprise", help="Add the version's Enterprise addons")] = False,
+    parent: Annotated[str | None, typer.Option("--parent", help="Folder to create it in")] = None,
+    addons: Annotated[
+        list[str] | None, typer.Option("--addons", help="Addons folder; repeat in order (default: the project folder)")
+    ] = None,
+    venv: Annotated[str | None, typer.Option("--venv", help="Use an existing Python environment")] = None,
+    shared_venv: Annotated[
+        bool, typer.Option("--shared-venv", help="Use the environment the version's other projects use")
+    ] = False,
+    database: Annotated[str | None, typer.Option("--db", help="Database to use")] = None,
+    create_db: Annotated[bool, typer.Option("--create-db", help="Create --db now with this project's Odoo")] = False,
+    demo: Annotated[bool, typer.Option("--demo", help="With --create-db: load demo data")] = False,
+) -> None:
+    """Make a project folder, write its project.toml and register it."""
+    if create_db and not database:
+        console.print("[red]--create-db needs --db NAME.[/]")
+        raise typer.Exit(2)
+    with closing(state.connect()) as conn:
+        vid = _version_id(conn, version)
+        if shared_venv and not venv:
+            found = next(v for v in versions.list_versions(conn) if v.id == vid).venvs
+            if not found:
+                console.print("[red]No other project of this version has an environment to share.[/]")
+                raise typer.Exit(2)
+            venv = found[0]
+        body = new_project.NewProjectIn(
+            name=name,
+            version_id=vid,
+            edition="enterprise" if enterprise else "community",
+            parent=parent,
+            addons=addons if addons is not None else ["."],
+            venv=venv,
+            database=None if create_db else database,
+        )
+        try:
+            out = new_project.create(conn, body)
+        except new_project.NewProjectError as exc:
+            console.print(f"[red]{exc.title}[/]" + (f" {exc.detail}" if exc.detail else ""))
+            raise typer.Exit(1) from exc
+    console.print(f"[green]Created {out.name}[/] (id {out.id}) [dim]{out.toml_path}[/]")
+    if create_db and database:
+        db_create(database, str(out.id), demo=demo, link=True)
+    else:
+        console.print(f"Start it with [bold]odoodeck start {out.name}[/].")
 
 
 db_app = typer.Typer(no_args_is_help=True, help="PostgreSQL databases.")

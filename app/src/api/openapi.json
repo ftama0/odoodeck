@@ -322,11 +322,60 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ProjectOut"
                   },
-                  "type": "array",
                   "title": "Response List Projects Api V1 Projects Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "New Project",
+        "description": "Make the project folder, write its project.toml and register it. Create its database afterwards with\nPOST /databases, or pass an existing one. `dry_run` only checks the input (id 0).",
+        "operationId": "new_project_api_v1_projects_post",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProjectIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewProjectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3245,6 +3294,107 @@
         ],
         "title": "ModulesRunOut"
       },
+      "NewProjectIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Folder name of the project"
+          },
+          "version_id": {
+            "type": "integer",
+            "title": "Version Id"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "title": "Edition",
+            "default": "community"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent",
+            "description": "Folder to create it in; the version's usual one if left out"
+          },
+          "addons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addons",
+            "description": "Addons folders, relative to the project folder or absolute"
+          },
+          "venv": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venv",
+            "description": "An existing Python environment; a new .venv when left out"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database",
+            "description": "An existing database to use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version_id"
+        ],
+        "title": "NewProjectIn"
+      },
+      "NewProjectOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "toml_path": {
+            "type": "string",
+            "title": "Toml Path"
+          },
+          "created_folder": {
+            "type": "boolean",
+            "title": "Created Folder",
+            "description": "The folder was (or, in a dry run, will be) made new"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "toml_path",
+          "created_folder"
+        ],
+        "title": "NewProjectOut"
+      },
       "PlanFix": {
         "properties": {
           "action": {
@@ -4679,6 +4829,19 @@
             },
             "type": "array",
             "title": "Trees"
+          },
+          "venvs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Venvs",
+            "description": "Python environments its projects use, most used first"
+          },
+          "projects_root": {
+            "type": "string",
+            "title": "Projects Root",
+            "description": "Where a new project of this version goes by default"
           }
         },
         "type": "object",
@@ -4688,7 +4851,8 @@
           "edition",
           "python",
           "projects",
-          "trees"
+          "trees",
+          "projects_root"
         ],
         "title": "VersionOut"
       }

@@ -6,7 +6,7 @@ one window, for Odoo 16.0 and later.
 > **Not affiliated with Odoo S.A.** OdooDeck is an independent, source-available project. It is not affiliated with or
 > endorsed by Odoo S.A. "Odoo" is a trademark of Odoo S.A.
 
-**Status:** beta (milestone M5). Import an existing workspace, run instances, manage databases and snapshots,
+**Status:** beta. Import an existing workspace or start a new project, run instances, manage databases and snapshots,
 download and update Odoo versions, work with addon repositories, and upgrade only the modules that changed.
 
 ## Install
@@ -72,6 +72,7 @@ app.
 
 ```powershell
 odoodeck scan D:\Applications\odoo            # show the import plan; --apply to import
+odoodeck project new shop -v 18.0              # new folder + project.toml (--shared-venv, --db)
 odoodeck start my_project                      # also: stop, restart, logs -f, open
 odoodeck upgrade my_project --plan             # what changed and what it needs
 odoodeck upgrade my_project                    # snapshot, -u the changed modules, start again

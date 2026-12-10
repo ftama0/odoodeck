@@ -160,7 +160,12 @@ export interface paths {
         /** List Projects */
         get: operations["list_projects_api_v1_projects_get"];
         put?: never;
-        post?: never;
+        /**
+         * New Project
+         * @description Make the project folder, write its project.toml and register it. Create its database afterwards with
+         *     POST /databases, or pass an existing one. `dry_run` only checks the input (id 0).
+         */
+        post: operations["new_project_api_v1_projects_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1310,6 +1315,56 @@ export interface components {
              */
             started: boolean;
         };
+        /** NewProjectIn */
+        NewProjectIn: {
+            /**
+             * Name
+             * @description Folder name of the project
+             */
+            name: string;
+            /** Version Id */
+            version_id: number;
+            /**
+             * Edition
+             * @default community
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
+            /**
+             * Parent
+             * @description Folder to create it in; the version's usual one if left out
+             */
+            parent?: string | null;
+            /**
+             * Addons
+             * @description Addons folders, relative to the project folder or absolute
+             */
+            addons?: string[];
+            /**
+             * Venv
+             * @description An existing Python environment; a new .venv when left out
+             */
+            venv?: string | null;
+            /**
+             * Database
+             * @description An existing database to use
+             */
+            database?: string | null;
+        };
+        /** NewProjectOut */
+        NewProjectOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Toml Path */
+            toml_path: string;
+            /**
+             * Created Folder
+             * @description The folder was (or, in a dry run, will be) made new
+             */
+            created_folder: boolean;
+        };
         /** PlanFix */
         PlanFix: {
             /** Action */
@@ -1880,6 +1935,16 @@ export interface components {
             projects: number;
             /** Trees */
             trees: components["schemas"]["TreeOut"][];
+            /**
+             * Venvs
+             * @description Python environments its projects use, most used first
+             */
+            venvs?: string[];
+            /**
+             * Projects Root
+             * @description Where a new project of this version goes by default
+             */
+            projects_root: string;
         };
     };
     responses: never;
@@ -2169,6 +2234,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+        };
+    };
+    new_project_api_v1_projects_post: {
+        parameters: {
+            query?: {
+                dry_run?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
