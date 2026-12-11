@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in OdooDeck does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a security problem, use a private security advisory instead of this form.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the project ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OdooDeck version
+      description: Shown in Settings, or run `odoodeck version`.
+      placeholder: "0.1.10"
+    validations:
+      required: true
+  - type: input
+    id: odoo
+    attributes:
+      label: Odoo version(s) involved
+      placeholder: "17.0 community"
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Attach the zip from **Copy diagnostics** (in Settings and on every error, or `odoodeck diagnostics`).
+        Passwords and tokens are replaced with `***`, but paths and project names stay in, so look through it first.
