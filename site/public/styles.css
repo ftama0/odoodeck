@@ -579,6 +579,10 @@ h1 {
   gap: 12px;
 }
 
+.pane__head > div:first-child {
+  min-width: 0;
+}
+
 .pane__title {
   font-size: 16px;
   font-weight: 650;
@@ -704,13 +708,40 @@ h1 {
   flex: 1;
 }
 
-@media (max-width: 560px) {
+/* The illustration adapts to its own width, not the viewport's. */
+.win {
+  container-type: inline-size;
+}
+
+.win__search,
+.pane__sub,
+.snap {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 620px) {
+  .win__search {
+    visibility: hidden;
+  }
+
+  .win__body {
+    grid-template-columns: 150px 1fr;
+  }
+
+  .pane__btns .mbtn:not(.mbtn--primary) {
+    display: none;
+  }
+}
+
+@container (max-width: 480px) {
   .win__body {
     grid-template-columns: 1fr;
   }
 
   .win__side,
-  .win__search,
   .win__status > span:nth-child(2) {
     display: none;
   }
