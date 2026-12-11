@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OdooDeck: run Odoo on Windows, in one window</title>
+  <meta name="description" content="OdooDeck is a free desktop app for running Odoo on Windows: Odoo versions, projects, instances, databases with snapshots, and smart upgrades in one window.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta property="og:title" content="OdooDeck: run Odoo on Windows, in one window">
+  <meta property="og:description" content="Odoo versions, projects, instances, databases with snapshots, and smart upgrades in one desktop app for Windows.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/assets/icon-512.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/icon-256.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="/" aria-label="OdooDeck home">
+        <img src="/assets/icon-256.png" alt="" width="28" height="28">
+        <span>OdooDeck</span>
+      </a>
+      <nav class="topnav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#upgrade">Smart upgrade</a>
+        <a href="#cli">CLI</a>
+        <a href="#license">License</a>
+        <a href="https://github.com/ftama0/odoodeck" rel="noopener">GitHub</a>
+        <a class="btn btn--small" href="#download">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero__inner">
+        <div class="hero__copy">
+          <p class="eyebrow">Free desktop app for Windows · Odoo 16.0 and later</p>
+          <h1>Run Odoo on Windows, <span class="accent">in one window.</span></h1>
+          <p class="lead">
+            OdooDeck is like Laragon, built for Odoo. Download Odoo versions, run projects and instances, look after
+            databases with snapshots, backups and restores, and upgrade only the modules that changed.
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#download" data-dl="primary-hero">Download for Windows</a>
+            <a class="btn" href="https://github.com/ftama0/odoodeck" rel="noopener">View on GitHub</a>
+          </div>
+          <p class="hero__meta" data-release-line>Windows 10 and 11, 64-bit · installs for your user, no administrator rights</p>
+        </div>
+
+        <figure class="shot" aria-label="Illustration of the OdooDeck window">
+          <div class="win" aria-hidden="true">
+            <div class="win__title">
+              <span class="win__logo"></span><span>OdooDeck</span>
+              <span class="win__search">Search or run a command… <kbd>Ctrl K</kbd></span>
+              <span class="win__ctrls"><i></i><i></i><i></i></span>
+            </div>
+            <div class="win__body">
+              <div class="win__side">
+                <div class="side__item"><span class="ico ico--layers"></span>Odoo versions</div>
+                <div class="side__item"><span class="ico ico--db"></span>Databases</div>
+                <div class="side__item"><span class="ico ico--pulse"></span>Health</div>
+                <div class="side__head">Projects</div>
+                <div class="side__group">18.0</div>
+                <div class="side__item side__item--active"><span class="dot dot--ok"></span>shop<span class="port">:8069</span></div>
+                <div class="side__item"><span class="dot dot--ok"></span>hr_portal<span class="port">:8070</span></div>
+                <div class="side__group">17.0</div>
+                <div class="side__item"><span class="dot"></span>warehouse</div>
+                <div class="side__item"><span class="dot"></span>accounting_id</div>
+              </div>
+              <div class="win__main">
+                <div class="pane__head">
+                  <div>
+                    <div class="pane__title">shop</div>
+                    <div class="pane__sub">Odoo 18.0 · shop_dev · <span class="okt">running on :8069</span></div>
+                  </div>
+                  <div class="pane__btns"><span class="mbtn">Restart</span><span class="mbtn mbtn--primary">Smart upgrade</span></div>
+                </div>
+                <div class="tabs"><span class="tab tab--on">Upgrade</span><span class="tab">Modules</span><span class="tab">Git</span><span class="tab">Config</span></div>
+                <div class="plan">
+                  <div class="plan__row plan__row--head"><span>Module</span><span>Changed</span><span>Action</span></div>
+                  <div class="plan__row"><span class="mono">shop_sale</span><span>models/sale_order.py · fields</span><span class="pill pill--up">Upgrade</span></div>
+                  <div class="plan__row"><span class="mono">shop_report</span><span>report/invoice.xml</span><span class="pill pill--up">Upgrade</span></div>
+                  <div class="plan__row"><span class="mono">shop_pos</span><span>method bodies only</span><span class="pill pill--rs">Restart</span></div>
+                  <div class="plan__row"><span class="mono">shop_theme</span><span>static/src/scss</span><span class="pill pill--rf">Refresh</span></div>
+                  <div class="plan__row"><span class="mono">shop_api</span><span>tests/, README.md</span><span class="pill">Nothing</span></div>
+                </div>
+                <div class="snap"><span class="dot dot--ok"></span>Snapshot <span class="mono">shop_dev · before upgrade</span> taken 2 s ago</div>
+              </div>
+            </div>
+            <div class="win__status">
+              <span><span class="dot dot--ok"></span>Core ready</span>
+              <span><span class="dot dot--ok"></span>PostgreSQL 16 · localhost:5432</span>
+              <span><span class="dot dot--ok"></span>2 running</span>
+              <span class="grow"></span>
+              <span>OdooDeck</span>
+            </div>
+          </div>
+          <figcaption>Illustration of the OdooDeck window, with sample project names.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="wrap">
+        <h2>Everything a local Odoo setup needs</h2>
+        <p class="section__lead">One window for the chores you otherwise do by hand in a terminal, pgAdmin and a pile of batch files.</p>
+        <div class="grid">
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+            <h3>Odoo versions</h3>
+            <p>Download Odoo 16.0 and later, Community or Enterprise, see which have updates, and keep them current with git.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M7 13h10M7 17h6"/></svg>
+            <h3>Projects and instances</h3>
+            <p>Import an existing workspace or start a new project. Each one keeps its settings in a <code>project.toml</code>, with its own port, database and addon repositories. Start, stop and restart with a click.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+            <h3>Databases with snapshots</h3>
+            <p>Snapshot before risky work and roll back in seconds. Back up to a zip, restore a backup as a new database or over an existing one. Destructive actions ask you to type the name.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg>
+            <h3>Smart upgrade</h3>
+            <p>OdooDeck compares each addon repository with the last successful upgrade and runs <code>-u</code> only on the modules that need it. A snapshot is taken first.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <h3>Health checks</h3>
+            <p>Checks PostgreSQL, git, wkhtmltopdf and Python, and offers a fix where it can. Python comes through the bundled uv, so you do not install it yourself.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-10.5 6"/></svg>
+            <h3>Addons and git</h3>
+            <p>See module states in each database, install or upgrade a module, and fetch, pull or switch branches of your addon repositories without leaving the app.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="15" width="18" height="6" rx="1.5"/><path d="M7 18h.01M11 18h6"/><path d="M8 11a4 4 0 0 1 8 0"/><path d="M5 8a7 7 0 0 1 14 0"/></svg>
+            <h3>Tray menu and notifications</h3>
+            <p>Start, stop and open each project from the Windows tray. A job that ends while the window is hidden tells you with a notification.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>
+            <h3>Command palette</h3>
+            <p>Press <kbd>Ctrl K</kbd> to jump anywhere or run any action. Shortcuts for smart upgrade, restart, snapshot and the log dock.</p>
+          </article>
+          <article class="card">
+            <svg class="card__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+            <h3>Light and dark</h3>
+            <p>Follows the Windows theme, or pick light or dark yourself. Updates arrive through a signed in-app updater that never installs without asking.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="upgrade" class="section section--alt">
+      <div class="wrap split">
+        <div>
+          <h2>Upgrade only what changed</h2>
+          <p>
+            OdooDeck remembers the commit of each addon repository at the last successful upgrade of each database, then
+            compares that with your working tree, committed or not. Each changed module gets the lightest action that is
+            still correct.
+          </p>
+          <p>
+            The run snapshots the database, stops Odoo, runs <code>-u &lt;modules&gt; --stop-after-init</code> and starts
+            Odoo again. If it fails, Odoo stays stopped, the log stays in view, and you can roll back to the snapshot.
+          </p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Action</th><th scope="col">When a changed file is</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill--up">Upgrade</span></td><td><code>__manifest__.py</code>, a data file the manifest lists, <code>security/</code>, <code>i18n/</code>, a new or removed Python file, or a model whose fields, <code>_name</code>, <code>_inherit</code> or constraints changed</td></tr>
+              <tr><td><span class="pill pill--rs">Restart</span></td><td>Python changed only inside method bodies</td></tr>
+              <tr><td><span class="pill pill--rf">Refresh</span></td><td>only <code>static/</code> files: hard-refresh the browser</td></tr>
+              <tr><td><span class="pill">Nothing</span></td><td><code>tests/</code>, docs, <code>README*</code>, or a module the database does not have installed</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="cli" class="section">
+      <div class="wrap split">
+        <div>
+          <h2>A CLI for everything</h2>
+          <p>
+            Everything the window does, the <code>odoodeck</code> command does too, so you can script it. Commands that
+            control instances talk to the running app. The installer can put <code>odoodeck</code> on your PATH.
+          </p>
+          <p>
+            <strong>Copy diagnostics</strong> saves a zip for a bug report with passwords and tokens replaced by
+            <code>***</code>.
+          </p>
+        </div>
+        <pre class="code" tabindex="0"><code><span class="c"># show the import plan for an existing workspace</span>
+odoodeck scan D:\Work\odoo --apply
+<span class="c"># new project on Odoo 18.0</span>
+odoodeck project new shop -v 18.0
+odoodeck start shop
+<span class="c"># what changed, then upgrade just that</span>
+odoodeck upgrade shop --plan
+odoodeck upgrade shop
+odoodeck db snapshot shop_dev -m "before import"
+odoodeck health --fix</code></pre>
+      </div>
+    </section>
+
+    <section id="download" class="section section--alt">
+      <div class="wrap">
+        <h2>Download</h2>
+        <div class="dl">
+          <div class="dl__card">
+            <div class="dl__head">
+              <img src="/assets/icon-256.png" alt="" width="48" height="48">
+              <div>
+                <div class="dl__name">OdooDeck for Windows</div>
+                <div class="dl__ver" data-release-info>Latest release on GitHub</div>
+              </div>
+            </div>
+            <div class="dl__buttons">
+              <a class="btn btn--primary btn--block" href="https://github.com/ftama0/odoodeck/releases/latest" data-dl="exe" rel="noopener">
+                <span>Download installer (.exe)</span><small data-size="exe">Recommended</small>
+              </a>
+              <a class="btn btn--block" href="https://github.com/ftama0/odoodeck/releases/latest" data-dl="msi" rel="noopener">
+                <span>Download MSI package</span><small data-size="msi">For managed installs</small>
+              </a>
+            </div>
+            <p class="dl__note" data-release-status>
+              All releases and release notes are on
+              <a href="https://github.com/ftama0/odoodeck/releases" rel="noopener">GitHub Releases</a>.
+            </p>
+          </div>
+
+          <div class="dl__info">
+            <h3>Before you install</h3>
+            <ul class="checks">
+              <li><strong>Windows 10 or 11, 64-bit.</strong> Installs for your user only and needs no administrator rights.</li>
+              <li><strong>Bring PostgreSQL, git and wkhtmltopdf.</strong> The Health screen checks them and offers fixes.</li>
+              <li><strong>SmartScreen may warn you.</strong> The installers are not code-signed yet: choose <em>More info</em>, then <em>Run anyway</em>. In-app updates are still verified against OdooDeck's update key.</li>
+              <li><strong>Silent install:</strong> <code>OdooDeck_&lt;version&gt;_x64-setup.exe /S /ADDTOPATH</code></li>
+              <li><strong>Your data stays yours.</strong> Uninstalling never touches your projects, Odoo sources or databases.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="license" class="section">
+      <div class="wrap narrow">
+        <h2>Free to use, not for sale</h2>
+        <p>
+          OdooDeck is source-available under the Apache License 2.0 with the
+          <a href="https://commonsclause.com/" rel="noopener">Commons Clause</a> condition. You may use, change and share
+          it for free, including at work and on paid client projects. You may not sell it: no selling copies, and no paid
+          product or service (hosting, support, consulting) whose value comes entirely or mostly from OdooDeck itself.
+        </p>
+        <p>
+          Read the full <a href="https://github.com/ftama0/odoodeck/blob/main/LICENSE" rel="noopener">LICENSE</a>,
+          browse the source, or report a problem on
+          <a href="https://github.com/ftama0/odoodeck/issues" rel="noopener">GitHub Issues</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer__inner">
+      <div class="brand brand--muted"><img src="/assets/icon-256.png" alt="" width="20" height="20"><span>OdooDeck</span></div>
+      <p>
+        Not affiliated with or endorsed by Odoo S.A. "Odoo" is a trademark of Odoo S.A.
+        <a href="https://github.com/ftama0/odoodeck" rel="noopener">github.com/ftama0/odoodeck</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# OdooDeck website. Separate from micca; imported from C:/micca-stack/caddy/Caddyfile with:
+#   import C:/odoodeck/Caddyfile
+# Static files in C:/odoodeck/www (copied from site/public by site/deploy.ps1). Caddy gets the certificate itself.
+odoodeck.ftama.my.id {
+	root * C:/odoodeck/www
+	encode zstd gzip
+	file_server
+
+	# icons rarely change: cache a week; pages, CSS and JS: always revalidate
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=604800"
+	@pages not path /assets/*
+	header @pages Cache-Control "no-cache"
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+
+	log {
+		output file C:/odoodeck/logs/access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}
