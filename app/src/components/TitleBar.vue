@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Bell, Minus, Search, Square, X } from "lucide-vue-next";
+import logoUrl from "../assets/logo.svg";
 import { useCommands } from "../stores/commands";
 
 const win = getCurrentWindow();
@@ -10,7 +11,7 @@ const commands = useCommands();
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <div class="left" data-tauri-drag-region>
-      <span class="logo" aria-hidden="true">O</span>
+      <img class="logo" :src="logoUrl" alt="" width="22" height="22" />
       <span class="name" data-tauri-drag-region>OdooDeck</span>
     </div>
     <div class="center" data-tauri-drag-region>
@@ -49,16 +50,9 @@ const commands = useCommands();
   gap: 9px;
 }
 .logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 12px;
-  font-weight: 700;
 }
 .name {
   font-weight: 600;
