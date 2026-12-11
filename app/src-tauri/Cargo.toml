@@ -1,6 +1,6 @@
 [package]
 name = "odoodeck"
-version = "0.1.8"
+version = "0.1.9"
 description = "OdooDeck: manage Odoo versions, projects and databases on Windows"
 authors = ["OdooDeck contributors"]
 license-file = "../../LICENSE"
