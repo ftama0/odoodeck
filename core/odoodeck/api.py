@@ -32,6 +32,7 @@ from odoodeck import (
     projects,
     settings,
     state,
+    state_repair,
     upgrade,
     versions,
     workspace,
@@ -279,6 +280,7 @@ def create_app(
     allowed_hosts: Iterable[str],
     extra_origins: Iterable[str] = (),
     runner: Runner | None = None,
+    state_notice: state_repair.RepairNotice | None = None,
 ) -> FastAPI:
     hosts = set(allowed_hosts)
     run = runner or Runner(bus)
@@ -337,6 +339,11 @@ def create_app(
             raise ProblemError(401, "UNAUTHORIZED", "Missing or wrong session token")
 
     v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_token)])
+
+    @v1.get("/state/repair")
+    def get_state_repair() -> state_repair.RepairNotice | None:
+        """What the core found and rebuilt when state.db was damaged at start; null when it was sound."""
+        return state_notice
 
     @v1.get("/health")
     def get_health() -> HealthOut:

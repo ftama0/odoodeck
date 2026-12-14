@@ -5,6 +5,33 @@
     "version": "0.1.11"
   },
   "paths": {
+    "/api/v1/state/repair": {
+      "get": {
+        "summary": "Get State Repair",
+        "description": "What the core found and rebuilt when state.db was damaged at start; null when it was sound.",
+        "operationId": "get_state_repair_api_v1_state_repair_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RepairNotice"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get State Repair Api V1 State Repair Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Get Health",
@@ -4187,6 +4214,40 @@
           "enterprise_available"
         ],
         "title": "RemoteVersion"
+      },
+      "RepairNotice": {
+        "properties": {
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "backup": {
+            "type": "string",
+            "title": "Backup"
+          },
+          "recovered": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Recovered"
+          },
+          "fresh": {
+            "type": "boolean",
+            "title": "Fresh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "problems",
+          "backup",
+          "recovered",
+          "fresh"
+        ],
+        "title": "RepairNotice"
       },
       "RepoBaseline": {
         "properties": {

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/state/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get State Repair
+         * @description What the core found and rebuilt when state.db was damaged at start; null when it was sound.
+         */
+        get: operations["get_state_repair_api_v1_state_repair_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1670,6 +1690,19 @@ export interface components {
              */
             enterprise_available: boolean;
         };
+        /** RepairNotice */
+        RepairNotice: {
+            /** Problems */
+            problems: string[];
+            /** Backup */
+            backup: string;
+            /** Recovered */
+            recovered: {
+                [key: string]: number;
+            };
+            /** Fresh */
+            fresh: boolean;
+        };
         /** RepoBaseline */
         RepoBaseline: {
             /** Name */
@@ -2155,6 +2188,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_state_repair_api_v1_state_repair_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairNotice"] | null;
+                };
+            };
+        };
+    };
     get_health_api_v1_health_get: {
         parameters: {
             query?: never;

@@ -177,3 +177,17 @@ export function useProjectModules(id: Ref<number>) {
     },
   });
 }
+
+/** The repair the core made to a damaged state.db when it started; null when the file was sound. */
+export function useStateRepair() {
+  return useQuery({
+    queryKey: ["state-repair"],
+    enabled: computed(() => api.value !== null),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await requireApi().GET("/api/v1/state/repair");
+      if (error) throw new Error(problemMessage(error, "The repair notice did not load"));
+      return data ?? null;
+    },
+  });
+}

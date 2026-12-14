@@ -65,6 +65,7 @@ PARITY: dict[str, tuple[str, ...]] = {
 
 # Routes that carry no user action of their own.
 PLUMBING = {
+    "GET /state/repair": "a notice for the GUI about the repair the core made at its own start",
     "GET /jobs/{job_id}": "job progress; each CLI command waits for its own job",
     "POST /jobs/{job_id}/cancel": "Ctrl C stops a CLI command",
     "GET /jobs/{job_id}/backup": "the result of db backup, printed by the command",

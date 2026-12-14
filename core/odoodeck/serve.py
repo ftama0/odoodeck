@@ -10,7 +10,7 @@ from typing import IO, Any
 
 import uvicorn
 
-from odoodeck import __version__, diagnostics, paths, state, winjob
+from odoodeck import __version__, diagnostics, paths, state, state_repair, winjob
 from odoodeck.api import create_app
 from odoodeck.events import EventBus
 from odoodeck.jobs import JobManager
@@ -57,6 +57,7 @@ def _exit_when_stdin_closes() -> None:
 def serve(port: int, token: str, watch_stdin: bool, extra_origins: list[str]) -> None:
     lock = _acquire_lock()
     job_handle = winjob.kill_children_with_self()
+    notice = state_repair.repair_on_start(paths.state_db())  # before any connection holds the file
     conn = state.connect()
     bus = EventBus()
     jobs = JobManager(bus, conn)
@@ -64,7 +65,9 @@ def serve(port: int, token: str, watch_stdin: bool, extra_origins: list[str]) ->
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", port))
     real_port = sock.getsockname()[1]
-    app = create_app(token, bus, jobs, {f"127.0.0.1:{real_port}", f"localhost:{real_port}"}, extra_origins)
+    app = create_app(
+        token, bus, jobs, {f"127.0.0.1:{real_port}", f"localhost:{real_port}"}, extra_origins, state_notice=notice
+    )
 
     _write_session(real_port, token)
     if watch_stdin:
@@ -75,6 +78,13 @@ def serve(port: int, token: str, watch_stdin: bool, extra_origins: list[str]) ->
         config = uvicorn.Config(app, log_level="warning", ws="websockets-sansio")
         diagnostics.setup_core_log()  # after uvicorn set up its own loggers
         diagnostics.log.info("core %s started on port %s, pid %s", __version__, real_port, os.getpid())
+        if notice:
+            diagnostics.log.warning(
+                "state.db was damaged (%s); backup in %s; recovered %s",
+                notice.problems[0],
+                notice.backup,
+                notice.recovered,
+            )
         uvicorn.Server(config).run(sockets=[sock])
     finally:
         del job_handle
