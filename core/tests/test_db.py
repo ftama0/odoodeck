@@ -7,6 +7,7 @@ They only ever create and drop databases named odoodeck_scratch_*.
 
 import json
 import os
+import shutil
 import sys
 import uuid
 from contextlib import closing
@@ -337,7 +338,103 @@ def test_snapshot_rollback_and_delete(pg, scratch, fake_odoo, tmp_path):
     snapshots.delete(pg, name, snap.id, data_dir)
     with db.connect(pg) as conn:
         assert not db.exists(conn, snap.snapshot_db)
-    assert not snapshots.copy_dir(data_dir, snap.id).exists()
+    assert not snapshots.copy_dir(data_dir, snap.snapshot_db).exists()
+    with closing(state.connect()) as conn:
+        assert snapshots.list_snapshots(conn, name, data_dir) == []
+
+
+@pg_only
+def test_snapshot_leaves_folders_and_databases_it_did_not_make(pg, scratch, fake_odoo, tmp_path):
+    """The Odoo data dir is shared by every OdooDeck home on the PC, and snapshot ids restart in each one: a
+    snapshot must step around what another home made, never fail on it or delete it."""
+    name = scratch()
+    project_file = make_project(tmp_path, name)
+    register(project_file)
+    db.create(pg, name, fake_odoo, tmp_path, 18, lambda f, m: None)
+    data_dir = project_file.parent / "data"
+    touch(data_dir / "filestore" / name / "ab" / "kept", "ours")
+    # what another home left behind: its snapshot 1 (old folder layout) and a database with our first name
+    foreign_folder = touch(data_dir / "snapshots" / "1" / "ab" / "theirs", "theirs").parent.parent
+    foreign_db = f"{name}{db.SNAP_MARK}1"
+    with db.connect(pg) as conn:
+        snapshots.clone(conn, name, foreign_db)
+    touch(data_dir / "snapshots" / f"{name}{db.SNAP_MARK}1" / "x", "theirs too")
+
+    snap = snapshots.take(pg, name, data_dir, lambda f, m: None)
+
+    assert snap.id == 1 and snap.has_filestore
+    assert snap.snapshot_db not in (foreign_db, f"{name}{db.SNAP_MARK}1")
+    assert (foreign_folder / "ab" / "theirs").read_text() == "theirs"
+    assert (data_dir / "snapshots" / f"{name}{db.SNAP_MARK}1" / "x").read_text() == "theirs too"
+    with db.connect(pg) as conn:
+        assert db.exists(conn, foreign_db) and db.exists(conn, snap.snapshot_db)
+    assert (snapshots.copy_dir(data_dir, snap.snapshot_db) / "ab" / "kept").read_text() == "ours"
+
+    snapshots.delete(pg, name, snap.id, data_dir)
+    assert (foreign_folder / "ab" / "theirs").exists()
+    with db.connect(pg) as conn:
+        assert db.exists(conn, foreign_db)
+
+
+@pg_only
+def test_snapshots_before_0_1_11_keep_their_folder_and_new_ones_without_a_filestore_ignore_it(
+    pg, scratch, fake_odoo, tmp_path
+):
+    name = scratch()
+    project_file = make_project(tmp_path, name)
+    register(project_file)
+    db.create(pg, name, fake_odoo, tmp_path, 18, lambda f, m: None)
+    data_dir = project_file.parent / "data"
+    store = data_dir / "filestore" / name
+    touch(store / "ab" / "kept", "before")
+
+    # an older snapshot: folder snapshots/<id>, copy_dir NULL
+    old = snapshots.take(pg, name, data_dir, lambda f, m: None)
+    snapshots.copy_dir(data_dir, old.snapshot_db).rename(data_dir / "snapshots" / str(old.id))
+    with closing(state.connect()) as conn, conn:
+        conn.execute("UPDATE snapshots SET copy_dir = NULL WHERE id = ?", (old.id,))
+        assert snapshots.list_snapshots(conn, name, data_dir)[0].has_filestore
+    touch(store / "ab" / "kept", "after")
+    snapshots.rollback(pg, name, old.id, data_dir, lambda f, m: None)
+    assert (store / "ab" / "kept").read_text() == "before"
+    snapshots.delete(pg, name, old.id, data_dir)
+    assert not (data_dir / "snapshots" / str(old.id)).exists()
+
+    # a new snapshot of a database with no filestore never reads another home's snapshots/<id>
+    shutil.rmtree(store)
+    new = snapshots.take(pg, name, data_dir, lambda f, m: None)
+    foreign = touch(data_dir / "snapshots" / str(new.id) / "ab" / "kept", "theirs")
+    with closing(state.connect()) as conn:
+        assert not snapshots.list_snapshots(conn, name, data_dir)[0].has_filestore
+    snapshots.rollback(pg, name, new.id, data_dir, lambda f, m: None)
+    assert not store.exists()
+    snapshots.delete(pg, name, new.id, data_dir)
+    assert foreign.read_text() == "theirs"
+
+
+@pg_only
+def test_failed_snapshot_removes_only_what_it_made(pg, scratch, fake_odoo, tmp_path, monkeypatch):
+    name = scratch()
+    project_file = make_project(tmp_path, name)
+    register(project_file)
+    db.create(pg, name, fake_odoo, tmp_path, 18, lambda f, m: None)
+    data_dir = project_file.parent / "data"
+    touch(data_dir / "filestore" / name / "ab" / "kept", "ours")
+    foreign = touch(data_dir / "snapshots" / "1" / "theirs", "theirs")
+
+    def broken_copy(src, dst):
+        Path(dst).mkdir(parents=True)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(snapshots.shutil, "copytree", broken_copy)
+    with pytest.raises(OSError):
+        snapshots.take(pg, name, data_dir, lambda f, m: None)
+
+    assert foreign.read_text() == "theirs"
+    assert [p.name for p in (data_dir / "snapshots").iterdir()] == ["1"]
+    with db.connect(pg) as conn:
+        left = [r[0] for r in conn.execute("SELECT datname FROM pg_database WHERE datname LIKE %s", (f"{name}%",))]
+    assert left == [name]
     with closing(state.connect()) as conn:
         assert snapshots.list_snapshots(conn, name, data_dir) == []
 

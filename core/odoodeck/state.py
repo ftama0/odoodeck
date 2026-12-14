@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS instances (
 );
 CREATE TABLE IF NOT EXISTS snapshots (
     id INTEGER PRIMARY KEY, db_name TEXT NOT NULL, snapshot_db TEXT NOT NULL UNIQUE, label TEXT,
-    source TEXT NOT NULL, size_bytes INTEGER, created_at TEXT NOT NULL
+    source TEXT NOT NULL, size_bytes INTEGER, created_at TEXT NOT NULL, copy_dir TEXT
 );
 CREATE TABLE IF NOT EXISTS upgrade_baselines (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -54,5 +54,8 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 def migrate(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    # 0.1.11: snapshots name their filestore folder (NULL marks the older snapshots/<id> layout)
+    if "copy_dir" not in {r[1] for r in conn.execute("PRAGMA table_info(snapshots)")}:
+        conn.execute("ALTER TABLE snapshots ADD COLUMN copy_dir TEXT")
     conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
     conn.commit()

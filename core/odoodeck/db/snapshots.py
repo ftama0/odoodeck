@@ -40,8 +40,30 @@ class SnapshotOut(BaseModel):
     has_filestore: bool
 
 
-def copy_dir(data_dir: Path, snapshot_id: int) -> Path:
-    return data_dir / "snapshots" / str(snapshot_id)
+def copy_dir(data_dir: Path, snapshot_db: str) -> Path:
+    """Where a snapshot keeps its filestore copy. The Odoo data dir is shared by every OdooDeck home on the PC,
+    so the folder is named after the snapshot's database, which is unique on the server, not after its id."""
+    return data_dir / "snapshots" / snapshot_db
+
+
+def _copy_of(data_dir: Path, row: sqlite3.Row) -> Path | None:
+    """The snapshot's filestore copy, if it has one. Snapshots taken before 0.1.11 (copy_dir NULL) used
+    snapshots/<id>; an empty copy_dir means the database had no filestore."""
+    name = row["copy_dir"]
+    if name == "":
+        return None
+    folder = data_dir / "snapshots" / (str(row["id"]) if name is None else name)
+    return folder if folder.is_dir() else None
+
+
+def _free_name(pg: psycopg.Connection, data_dir: Path, name: str, snapshot_id: int) -> str:
+    """A snapshot database name that neither the server nor the data dir has yet: another home may have used it."""
+    base = f"{name[:PREFIX]}{SNAP_MARK}{snapshot_id}"
+    candidate, n = base, 1
+    while exists(pg, candidate) or copy_dir(data_dir, candidate).exists():
+        n += 1
+        candidate = f"{base}_{n}"
+    return candidate
 
 
 def _lock(name: str) -> threading.Lock:
@@ -87,7 +109,7 @@ def _out(row: sqlite3.Row, data_dir: Path) -> SnapshotOut:
         source=row["source"],
         size=row["size_bytes"] or 0,
         created_at=row["created_at"],
-        has_filestore=copy_dir(data_dir, row["id"]).is_dir(),
+        has_filestore=_copy_of(data_dir, row) is not None,
     )
 
 
@@ -112,8 +134,8 @@ def take(
             with conn:
                 snapshot_id = int(
                     conn.execute(  # type: ignore[arg-type]
-                        "INSERT INTO snapshots (db_name, snapshot_db, label, source, created_at) "
-                        "VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO snapshots (db_name, snapshot_db, label, source, created_at, copy_dir) "
+                        "VALUES (?, ?, ?, ?, ?, '')",
                         (
                             name,
                             f"pending-{time.time_ns()}",
@@ -123,28 +145,35 @@ def take(
                         ),
                     ).lastrowid
                 )
-            target = f"{name[:PREFIX]}{SNAP_MARK}{snapshot_id}"
+            target, made_db, made_dir = "", False, False
             try:
                 progress(0.1, "Copying the database")
                 with connect(srv) as pg:
                     if not exists(pg, name):
                         raise DbError("DB_NOT_FOUND", f"No database {name}")
+                    target = _free_name(pg, data_dir, name, snapshot_id)
                     clone(pg, name, target)
+                    made_db = True
                     size = int(pg.execute("SELECT pg_database_size(%s)", (target,)).fetchone()[0])  # type: ignore[index]
                 store = data_dir / "filestore" / name
                 if store.is_dir():
                     progress(0.6, "Copying the filestore")
-                    shutil.copytree(store, copy_dir(data_dir, snapshot_id))
-                    size += tree_size(copy_dir(data_dir, snapshot_id))
+                    made_dir = True  # _free_name saw no folder there, so whatever copytree leaves is ours
+                    shutil.copytree(store, copy_dir(data_dir, target))
+                    size += tree_size(copy_dir(data_dir, target))
             except BaseException:
                 with conn:
                     conn.execute("DELETE FROM snapshots WHERE id = ?", (snapshot_id,))
-                _drop_quietly(srv, target)
-                shutil.rmtree(copy_dir(data_dir, snapshot_id), ignore_errors=True)
+                # remove only what this call made: the names may belong to another OdooDeck home
+                if made_db:
+                    _drop_quietly(srv, target)
+                if made_dir:
+                    shutil.rmtree(copy_dir(data_dir, target), ignore_errors=True)
                 raise
             with conn:
                 conn.execute(
-                    "UPDATE snapshots SET snapshot_db = ?, size_bytes = ? WHERE id = ?", (target, size, snapshot_id)
+                    "UPDATE snapshots SET snapshot_db = ?, size_bytes = ?, copy_dir = ? WHERE id = ?",
+                    (target, size, target if made_dir else "", snapshot_id),
                 )
             progress(1.0, "Snapshot taken")
             return _out(_row(conn, name, snapshot_id), data_dir)
@@ -177,7 +206,7 @@ def rollback(srv: Server, name: str, snapshot_id: int, data_dir: Path, progress:
                 if exists(pg, aside) and not exists(pg, name):
                     _rename(pg, aside, name)
                 raise
-            _swap_filestore(data_dir, name, snapshot_id, progress)
+            _swap_filestore(data_dir, name, _copy_of(data_dir, row), progress)
             if exists(pg, aside):
                 progress(0.9, "Dropping the replaced database")
                 _drop(pg, aside)
@@ -186,10 +215,9 @@ def rollback(srv: Server, name: str, snapshot_id: int, data_dir: Path, progress:
         lock.release()
 
 
-def _swap_filestore(data_dir: Path, name: str, snapshot_id: int, progress: Progress) -> None:
-    source = copy_dir(data_dir, snapshot_id)
+def _swap_filestore(data_dir: Path, name: str, source: Path | None, progress: Progress) -> None:
     store = data_dir / "filestore" / name
-    if not source.is_dir():
+    if source is None:
         return  # the database had no filestore then; leave today's in place
     progress(0.6, "Restoring the filestore")
     aside = store.with_name(f"{name}{SNAP_MARK}undo")
@@ -210,7 +238,9 @@ def delete(srv: Server, name: str, snapshot_id: int, data_dir: Path) -> None:
     with closing(state.connect()) as conn:
         row = _row(conn, name, snapshot_id)
         _drop_quietly(srv, row["snapshot_db"])
-        shutil.rmtree(copy_dir(data_dir, snapshot_id), ignore_errors=True)
+        folder = _copy_of(data_dir, row)
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
         with conn:
             conn.execute("DELETE FROM snapshots WHERE id = ?", (snapshot_id,))
 
