@@ -4,13 +4,15 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { activeJobs } from "./live";
 
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 const BLOCKING: Record<string, string> = { "project.upgrade": "an upgrade", "db.restore": "a restore" };
 
-export const available = ref<Update | null>(null);
+// shallowRef, not ref: Update keeps its resource id in a private class field, which a reactive Proxy cannot
+// read, so downloadAndInstall() on a deep ref fails with "Cannot read private member".
+export const available = shallowRef<Update | null>(null);
 export const installing = ref(false);
 export const updateError = ref<string | null>(null);
 
